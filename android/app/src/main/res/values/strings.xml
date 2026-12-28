@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">下班後</string>
+    <string name="title_activity_main">下班後</string>
+    <string name="package_name">com.routine.afterwork</string>
+    <string name="custom_url_scheme">com.routine.afterwork</string>
+</resources>
