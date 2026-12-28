@@ -1,0 +1,41 @@
+# 下班後
+
+個人用的 Android 下班行程規劃 App。以 WebView（Capacitor）包裝 React 網頁，資料可同步到自己的 Firebase。
+
+- 手動安排下班後的行程，每項 1 到 2 小時
+- 各時段與每日的長條圖分析
+- 滿 30 天後依習慣自動規劃未來 21 天
+- 每個行程開始前 1 小時跳出手機通知
+- 語音或文字助理直接安排、修改、取消行程
+
+流程圖在 [docs/flowchart.md](docs/flowchart.md)。
+
+## 設定雲端備份（Firebase）
+
+1. 到 [Firebase 主控台](https://console.firebase.google.com/) 建立專案。
+2. **Authentication → Sign-in method** 開啟「電子郵件/密碼」。
+3. **Firestore Database** 建立資料庫，在「規則」貼上 [firestore.rules](firestore.rules) 的內容並發布。
+4. **專案設定 → 您的應用程式** 新增網頁應用程式，複製 `firebaseConfig`。
+5. 在 App 的「設定 → 雲端備份」貼上，然後建立帳號。
+
+沒有設定時，資料只存在手機；之後登入會自動補上傳。
+
+## 設定 AI 助理（選用）
+
+到 [Google AI Studio](https://aistudio.google.com/apikey) 建立 API 金鑰，貼到 App 的「設定 → AI 助理」。金鑰只存在手機。沒有金鑰或連線失敗時，使用內建的中文規則解析。
+
+## 開發
+
+需要 Node.js 24、JDK 21 與 Android SDK。
+
+```bash
+npm install
+npm run dev          # 瀏覽器預覽
+npm test             # 單元測試
+npm run test:e2e     # 介面測試（需先 npx playwright install chromium）
+npm run test:cloud   # Firestore 同步與安全規則（需 firebase-tools 與 JDK 25）
+npm run android      # 建置網頁並同步到 android/
+cd android && ./gradlew assembleRelease
+```
+
+release 版需要 `android/keystore.properties`（`storeFile`、`alias`、`password`）與金鑰檔，兩者都不會進版控。更新 App 必須使用同一把金鑰簽章。

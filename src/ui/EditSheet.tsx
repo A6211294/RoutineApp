@@ -1,0 +1,135 @@
+import { useEffect, useRef, useState } from 'react';
+import { moveItem } from '../core/assistant';
+import { guessCategory, validate } from '../core/rules';
+import { fmtTime, startOfEvening } from '../core/time';
+import { CATEGORIES, MIN_DURATION, STEP, type Category, type Item, type Settings } from '../core/types';
+import { catVar } from './category';
+
+export type Editing = { kind: 'new'; date: string; startMin: number } | { kind: 'edit'; item: Item };
+
+interface Props {
+  editing: Editing;
+  items: Item[];
+  settings: Settings;
+  today: string;
+  now: Date;
+  onClose: () => void;
+  onSave: (changes: Item[], text: string) => void;
+}
+
+export function EditSheet({ editing, items, settings, today, now, onClose, onSave }: Props) {
+  const item = editing.kind === 'edit' ? editing.item : null;
+  const [title, setTitle] = useState(item?.title ?? '');
+  const [category, setCategory] = useState<Category | null>(item?.category ?? null);
+  const [date, setDate] = useState(item?.date ?? (editing as { date: string }).date);
+  const [startMin, setStart] = useState(item?.startMin ?? (editing as { startMin: number }).startMin);
+  const [durationMin, setDuration] = useState(item?.durationMin ?? MIN_DURATION);
+  const [remind, setRemind] = useState(item?.remind ?? true);
+  const [error, setError] = useState<string | null>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
+  const cat = category ?? guessCategory(title);
+
+  useEffect(() => {
+    if (!item) titleRef.current?.focus();
+  }, [item]);
+
+  const evening = date ? startOfEvening(date, settings) : settings.offWorkWeekday;
+  const starts: number[] = [];
+  for (let m = Math.ceil(evening / STEP) * STEP; m + MIN_DURATION <= settings.bedMin; m += STEP) starts.push(m);
+  if (!starts.includes(startMin)) starts.unshift(startMin);
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const draft = { id: item?.id, date, startMin, durationMin, title: title.trim() };
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    const moved = !item || item.date !== date || item.startMin !== startMin;
+    const err =
+      validate(items, draft, settings) ??
+      (moved && (date < today || (date === today && startMin < nowMin)) ? '這個時間已經過了，請選晚一點的時間。' : null);
+    if (err) {
+      setError(err);
+      return;
+    }
+    if (item) {
+      onSave(moveItem({ ...item, remind }, draft, cat), '已更新行程');
+    } else {
+      onSave(
+        [{ ...draft, id: crypto.randomUUID(), category: cat, source: 'manual', status: 'planned', remind, updatedAt: 0 }],
+        `已新增 ${fmtTime(startMin)} ${draft.title}`,
+      );
+    }
+  };
+
+  return (
+    <div className="scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <form className="sheet" role="dialog" aria-modal="true" aria-label={item ? '編輯行程' : '新增行程'} onSubmit={submit}
+        onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+        <h2>{item ? '編輯行程' : '新增行程'}</h2>
+        <label className="field">
+          <span>要做什麼</span>
+          <input ref={titleRef} value={title} maxLength={60} placeholder="例如：跑步" enterKeyHint="done"
+            onChange={(e) => { setTitle(e.target.value); setError(null); }} />
+        </label>
+
+        <fieldset className="field">
+          <legend>分類</legend>
+          <div className="chips">
+            {CATEGORIES.map((c) => (
+              <button type="button" key={c} className={cat === c ? 'on' : ''} aria-pressed={cat === c} onClick={() => setCategory(c)}>
+                <i style={{ background: catVar(c) }} />{c}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
+        <div className="row">
+          <label className="field">
+            <span>日期</span>
+            <input type="date" value={date} required onChange={(e) => { setDate(e.target.value); setError(null); }} />
+          </label>
+          <label className="field">
+            <span>開始</span>
+            <select value={startMin} onChange={(e) => { setStart(Number(e.target.value)); setError(null); }}>
+              {starts.map((m) => <option key={m} value={m}>{fmtTime(m)}</option>)}
+            </select>
+          </label>
+        </div>
+
+        <fieldset className="field">
+          <legend>長度</legend>
+          <div className="seg">
+            {[60, 90, 120].map((m) => (
+              <button type="button" key={m} className={durationMin === m ? 'on' : ''} aria-pressed={durationMin === m}
+                onClick={() => { setDuration(m); setError(null); }}>{m / 60} 小時</button>
+            ))}
+          </div>
+        </fieldset>
+
+        <label className="switch">
+          <span>開始前 {settings.reminderLead === 60 ? '1 小時' : `${settings.reminderLead} 分鐘`}提醒</span>
+          <input type="checkbox" checked={remind} onChange={(e) => setRemind(e.target.checked)} />
+        </label>
+
+        {error && <p className="error" role="alert">{error}</p>}
+
+        <div className="actions">
+          {item && (
+            <>
+              <button type="button" className="ghost danger" onClick={() => onSave([{ ...item, deleted: true }], `已刪除「${item.title}」`)}>刪除</button>
+              <button type="button" className="ghost"
+                onClick={() => onSave(
+                  [{ ...item, status: item.status === 'skipped' ? 'planned' : 'skipped' }],
+                  item.status === 'skipped' ? '已恢復行程' : '已略過這次',
+                )}>
+                {item.status === 'skipped' ? '恢復' : '這次略過'}
+              </button>
+            </>
+          )}
+          <span className="grow" />
+          <button type="button" className="ghost" onClick={onClose}>取消</button>
+          <button className="primary">儲存</button>
+        </div>
+      </form>
+    </div>
+  );
+}

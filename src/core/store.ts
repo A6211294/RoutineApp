@@ -1,0 +1,121 @@
+import { planChanges } from './planner';
+import { toDateStr } from './time';
+import { DEFAULT_SETTINGS, type Item, type Settings } from './types';
+
+export interface State {
+  items: Item[];
+  settings: Settings;
+}
+
+export interface KV {
+  getItem(k: string): string | null;
+  setItem(k: string, v: string): void;
+}
+
+const KEY = 'routine.state.v1';
+
+const isUserTouched = (i: Item) =>
+  !i.systemDeleted && !(i.source === 'auto' && i.status === 'planned' && !i.deleted);
+
+/** a 是否應該取代 b。使用者動過的版本優先於系統產生的，其餘以較新的為準 */
+export function supersedes(a: Item, b: Item | undefined): boolean {
+  if (!b) return true;
+  const ta = isUserTouched(a);
+  if (ta !== isUserTouched(b)) return ta;
+  return a.updatedAt > b.updatedAt;
+}
+
+export interface LocalChange {
+  items: Item[];
+  settings?: Settings;
+}
+
+export class Store {
+  state: State;
+  private listeners = new Set<() => void>();
+  /** 本機變更時呼叫，雲端同步掛在這裡 */
+  onLocalChange: ((c: LocalChange) => void) | null = null;
+
+  constructor(private kv: KV, private clock: () => Date = () => new Date()) {
+    this.state = this.load();
+  }
+
+  private load(): State {
+    try {
+      const raw = JSON.parse(this.kv.getItem(KEY) ?? 'null');
+      if (raw && Array.isArray(raw.items)) {
+        return { items: raw.items, settings: { ...DEFAULT_SETTINGS, ...raw.settings } };
+      }
+    } catch {
+      // 內容損毀時從空白開始，登入後會由雲端補回
+    }
+    return { items: [], settings: { ...DEFAULT_SETTINGS } };
+  }
+
+  private commit(next: State) {
+    this.state = next;
+    this.kv.setItem(KEY, JSON.stringify(next));
+    this.listeners.forEach((l) => l());
+  }
+
+  subscribe = (l: () => void) => {
+    this.listeners.add(l);
+    return () => void this.listeners.delete(l);
+  };
+  getState = () => this.state;
+  now = () => this.clock();
+  today = () => toDateStr(this.clock());
+
+  private merge(changes: Item[]): Item[] {
+    const map = new Map(this.state.items.map((i) => [i.id, i]));
+    for (const c of changes) map.set(c.id, c);
+    return [...map.values()];
+  }
+
+  /** 使用者（或助理代為）修改 */
+  save(changes: Item[]) {
+    if (!changes.length) return;
+    const now = this.clock().getTime();
+    const stamped = changes.map((c): Item => {
+      const next = { ...c, updatedAt: now, systemDeleted: false };
+      // 使用者碰過的自動建議視為已接受
+      return isUserTouched(next) ? next : { ...next, source: 'manual' };
+    });
+    this.commit({ ...this.state, items: this.merge(stamped) });
+    this.onLocalChange?.({ items: stamped });
+    this.replan();
+  }
+
+  saveSettings(patch: Partial<Settings>) {
+    const settings = { ...this.state.settings, ...patch, updatedAt: this.clock().getTime() };
+    this.commit({ ...this.state, settings });
+    this.onLocalChange?.({ items: [], settings });
+    this.replan();
+  }
+
+  /** 第二個月起自動規劃;沒有變更時不做事 */
+  replan() {
+    const changes = planChanges(this.state.items, this.state.settings, this.clock(), this.today());
+    if (!changes.length) return;
+    this.commit({ ...this.state, items: this.merge(changes) });
+    this.onLocalChange?.({ items: changes });
+  }
+
+  /** 套用雲端資料，只接受該取代本機的版本 */
+  applyRemote(remote: Item[], settings?: Settings) {
+    const map = new Map(this.state.items.map((i) => [i.id, i]));
+    const accepted = remote.filter((r) => supersedes(r, map.get(r.id)));
+    const newer = settings && settings.updatedAt > this.state.settings.updatedAt ? settings : null;
+    if (!accepted.length && !newer) return;
+    this.commit({
+      items: this.merge(accepted),
+      settings: newer ? { ...DEFAULT_SETTINGS, ...newer } : this.state.settings,
+    });
+  }
+
+  /** 本機有而雲端沒有、或本機較新的項目 */
+  localAhead(remote: Item[]): Item[] {
+    const map = new Map(remote.map((i) => [i.id, i]));
+    return this.state.items.filter((i) => supersedes(i, map.get(i.id)));
+  }
+}

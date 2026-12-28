@@ -1,0 +1,144 @@
+import { expect, test, type Page } from '@playwright/test';
+import { month } from '../unit/helpers';
+import { DEFAULT_SETTINGS } from '../../src/core/types';
+
+const errors: string[] = [];
+test.beforeEach(({ page }) => {
+  errors.length = 0;
+  page.on('pageerror', (e) => errors.push(e.message));
+});
+test.afterEach(() => expect(errors).toEqual([]));
+
+async function open(page: Page, now: string, items: unknown[] = []) {
+  await page.clock.install({ time: new Date(now) });
+  await page.addInitScript(([s]) => {
+    if (!localStorage.getItem('routine.state.v1')) localStorage.setItem('routine.state.v1', s);
+  }, [JSON.stringify({ items, settings: { ...DEFAULT_SETTINGS, voiceReply: false } })]);
+  await page.goto('/');
+}
+const tab = (page: Page, name: string) => page.getByRole('navigation').getByRole('button', { name }).click();
+const noOverflow = async (page: Page) =>
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+test('手動新增、編輯、完成、刪除與復原', async ({ page }) => {
+  await open(page, '2027-01-04T17:00:00+08:00');
+  await page.getByRole('button', { name: '在 19:00 新增行程' }).click();
+  await page.getByLabel('要做什麼').fill('跑步');
+  await expect(page.getByRole('button', { name: '運動' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: '1.5 小時' }).click();
+  await page.getByRole('button', { name: '儲存' }).click();
+  await expect(page.getByText('19:00 到 20:30')).toBeVisible();
+
+  // 重疊會被擋下
+  await page.getByRole('button', { name: '新增行程', exact: true }).click();
+  await page.getByLabel('要做什麼').fill('讀書');
+  await page.getByRole('combobox', { name: /^開始/ }).selectOption('1170');
+  await page.getByRole('button', { name: '儲存' }).click();
+  await expect(page.getByRole('alert')).toContainText('重疊');
+  await page.getByRole('combobox', { name: /^開始/ }).selectOption('1230');
+  await page.getByRole('button', { name: '2 小時', exact: true }).click();
+  await page.getByRole('button', { name: '儲存' }).click();
+  await expect(page.getByText('20:30 到 22:30')).toBeVisible();
+  await noOverflow(page);
+
+  await page.getByRole('button', { name: '跑步，標記完成' }).click();
+  await page.reload();
+  await expect(page.getByRole('button', { name: '跑步，取消完成' })).toBeVisible();
+
+  await page.getByText('讀書').click();
+  await page.getByRole('button', { name: '刪除' }).click();
+  await expect(page.getByText('20:30 到 22:30')).toBeHidden();
+  await page.getByRole('button', { name: '復原' }).click();
+  await expect(page.getByText('20:30 到 22:30')).toBeVisible();
+});
+
+test('第一個月分析長條圖與習慣', async ({ page }) => {
+  await open(page, '2027-02-02T17:00:00+08:00', month());
+  await expect(page.getByText('第 30 天')).toBeVisible();
+  await tab(page, '分析');
+  await expect(page.getByRole('img', { name: /下班後各時段累計，最高為 19:00/ })).toBeVisible();
+  await expect(page.getByText('週二 20:00')).toBeVisible();
+  await page.getByLabel('篩選星期').selectOption('2');
+  await expect(page.getByRole('img', { name: /最高為 20:00/ })).toBeVisible();
+  await noOverflow(page);
+});
+
+test('第二個月自動出現建議,刪除後不再出現', async ({ page }) => {
+  await open(page, '2027-02-03T17:00:00+08:00', month());
+  await expect(page.getByText('自動', { exact: true })).toBeVisible();
+  await page.getByText('跑步').click();
+  await page.getByRole('button', { name: '刪除' }).click();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: '2 月 3 日' })).toBeVisible();
+  await expect(page.getByText('自動', { exact: true })).toBeHidden();
+});
+
+test('助理用文字安排並可復原', async ({ page }) => {
+  await open(page, '2027-01-04T17:00:00+08:00');
+  await tab(page, '助理');
+  await page.getByLabel('輸入指令').fill('明天晚上七點跑步一小時，然後八點讀書兩小時');
+  await page.getByRole('button', { name: '送出' }).click();
+  await expect(page.getByText('已安排 明天 1/5（二） 19:00 到 20:00 跑步')).toBeVisible();
+  await tab(page, '行程');
+  await page.getByRole('button', { name: '1 月 5 日' }).click();
+  await expect(page.getByText('20:00 到 22:00')).toBeVisible();
+  await tab(page, '助理');
+  await page.getByRole('button', { name: '復原' }).click();
+  await tab(page, '行程');
+  await expect(page.getByText('20:00 到 22:00')).toBeHidden();
+});
+
+test('麥克風說話後直接安排', async ({ page }) => {
+  await page.addInitScript(() => {
+    class Fake {
+      onresult!: (e: unknown) => void; onend!: () => void; lang = '';
+      start() { setTimeout(() => { this.onresult({ results: [[{ transcript: '今天晚上九點瑜伽一小時' }]] }); this.onend(); }, 50); }
+      stop() {}
+    }
+    Object.assign(window, { SpeechRecognition: Fake, webkitSpeechRecognition: Fake });
+  });
+  await open(page, '2027-01-04T17:00:00+08:00');
+  await tab(page, '助理');
+  await page.getByRole('button', { name: '用語音說' }).click();
+  await expect(page.getByText(/已安排 今天.*21:00 到 22:00 瑜伽/)).toBeVisible();
+});
+
+test('Gemini:動作會執行,失敗時改用內建解析', async ({ page }) => {
+  let fail = false;
+  let body = '';
+  await page.route('**/v1beta/models/**', (r) => {
+    body = r.request().postData() ?? '';
+    if (fail) return r.fulfill({ status: 400, json: { error: { message: 'API key not valid.' } } });
+    const text = JSON.stringify({ reply: '', actions: [{ type: 'add', title: '練吉他', date: '2027-01-05', start: '20:00', durationMin: 90, category: '休閒' }] });
+    return r.fulfill({ json: { candidates: [{ content: { parts: [{ text }] } }] } });
+  });
+  await open(page, '2027-01-04T17:00:00+08:00');
+  await tab(page, '設定');
+  await page.getByLabel('Gemini API 金鑰').fill('test-key');
+  await tab(page, '助理');
+  await expect(page.getByText('Gemini 已連接')).toBeVisible();
+  const say = async (t: string) => {
+    await page.getByLabel('輸入指令').fill(t);
+    await page.getByRole('button', { name: '送出' }).click();
+  };
+  await say('明天晚點想練一下吉他');
+  await expect(page.getByText(/20:00 到 21:30 練吉他/)).toBeVisible();
+  expect(body).toContain('responseJsonSchema');
+  fail = true;
+  await say('後天七點跑步');
+  await expect(page.getByText(/金鑰無效.*改用內建解析/)).toBeVisible();
+  await expect(page.getByText(/19:00 到 20:00 跑步/)).toBeVisible();
+});
+
+test('設定:下班時間影響可排時段,錯誤的 Firebase 設定會提示', async ({ page }) => {
+  await open(page, '2027-01-04T12:00:00+08:00');
+  await tab(page, '設定');
+  await page.getByLabel('平日下班').selectOption('1170');
+  await page.getByLabel('firebaseConfig').fill('abc');
+  await page.getByRole('button', { name: '儲存設定' }).click();
+  await expect(page.getByRole('alert')).toContainText('apiKey');
+  await noOverflow(page);
+  await tab(page, '行程');
+  await expect(page.getByRole('button', { name: '在 19:00 新增行程' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '在 19:30 新增行程' })).toBeEnabled();
+});
