@@ -14,9 +14,9 @@
 
 1. 到 [Firebase 主控台](https://console.firebase.google.com/) 建立專案。
 2. **Authentication → Sign-in method** 開啟「電子郵件/密碼」。
-3. **Firestore Database** 建立資料庫，在「規則」貼上 [firestore.rules](firestore.rules) 的內容並發布。
+3. **Firestore Database** 建立資料庫（版本選 Standard，ID 用 `(default)`，不要選 MongoDB 相容），在「規則」貼上 [firestore.rules](firestore.rules) 的內容並發布。
 4. **專案設定 → 您的應用程式** 新增網頁應用程式，複製 `firebaseConfig`。
-5. 在 App 的「設定 → 雲端備份」貼上，然後建立帳號。
+5. 在 App 的「設定 → 雲端備份」貼上，然後建立帳號。若顯示「Firestore 拒絕存取」，請確認規則已發布，再完全關閉 App 重開。
 
 沒有設定時，資料只存在手機；之後登入會自動補上傳。
 
