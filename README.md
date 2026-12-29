@@ -27,6 +27,8 @@
 
 ## 開發
 
+修改請在 `develop` 分支進行，規則見 [CLAUDE.md](CLAUDE.md)。
+
 需要 Node.js 24、JDK 21 與 Android SDK。
 
 ```bash
