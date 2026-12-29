@@ -21,6 +21,8 @@ export function diffReminders(wanted: Reminder[], pendingIds: number[], sigs: Si
 }
 
 let queue: Promise<void> = Promise.resolve();
+/** 系統強制停止或更新 App 時可能清掉鬧鐘，但外掛仍當作已排定，所以每次啟動都全部重排一次 */
+let registered = false;
 
 export function syncReminders(wanted: Reminder[], clear: number[] = []): Promise<void> {
   if (!isNative()) return Promise.resolve();
@@ -36,7 +38,7 @@ async function run(wanted: Reminder[], clear: number[]) {
   const { notifications } = await LocalNotifications.getPending();
   let sigs: Sigs = {};
   try {
-    sigs = JSON.parse(localStorage.getItem(SIG_KEY) ?? '{}');
+    if (registered) sigs = JSON.parse(localStorage.getItem(SIG_KEY) ?? '{}');
   } catch { /* 重新排定即可 */ }
   const d = diffReminders(wanted, notifications.map((n) => n.id), sigs);
   if (d.cancel.length) await LocalNotifications.cancel({ notifications: d.cancel.map((id) => ({ id })) });
@@ -51,6 +53,7 @@ async function run(wanted: Reminder[], clear: number[]) {
     });
   }
   localStorage.setItem(SIG_KEY, JSON.stringify(d.sigs));
+  registered = true;
 }
 
 export type NotifyState = 'granted' | 'denied' | 'inexact' | 'web';
