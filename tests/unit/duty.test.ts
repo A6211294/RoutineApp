@@ -119,6 +119,13 @@ describe('異常清單', () => {
     s.replan();
     expect(missedDays(s.state.items, s.state.duty)).toEqual([]);
   });
+  it('從 14:00 測試版換回正式版,測試當天不列入,隔天起照常', () => {
+    const kv = memKV();
+    kv.setItem('routine.state.v1', JSON.stringify({ items: [], settings: S, duty: { through: '2026-12-28', missed: [] }, testDuty: { through: '2026-12-29', missed: ['2026-12-29'] } }));
+    const s = new Store(kv, () => at('2026-12-30', '20:30'));
+    s.replan();
+    expect(missedDays(s.state.items, s.state.duty)).toEqual(['2026-12-30']);
+  });
   it('關閉期間不記錄,重開後不補記', () => {
     const p = phone();
     p.store.saveSettings({ dutyCheck: false });

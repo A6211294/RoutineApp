@@ -7,6 +7,9 @@ export const DUTY_TO = 20 * 60;
 export const DUTY_EVERY = 10;
 export const DUTY_LABEL = `${fmtTime(DUTY_FROM)} 到 ${fmtTime(DUTY_TO)}`;
 
+/** 這天用 14:00 測試版驗證，正式時段沒有提示過，不列入異常 */
+const TEST_DAY = '2026-12-29';
+
 export interface DutyLog {
   /** 已經檢查到哪一天(含) */
   through: string;
@@ -49,5 +52,5 @@ export function mergeDuty(a: DutyLog | undefined, b: DutyLog | undefined): DutyL
 
 /** 異常清單,新的在前。換手機時同步較晚到的行程若證明有設定,就不列入 */
 export function missedDays(items: Item[], log: DutyLog | undefined): string[] {
-  return (log?.missed ?? []).filter((d) => !dutyMet(items, d)).sort().reverse();
+  return (log?.missed ?? []).filter((d) => d !== TEST_DAY && !dutyMet(items, d)).sort().reverse();
 }
