@@ -57,7 +57,7 @@ main { flex: 1; min-height: 0; overflow-y: auto; padding-top: var(--top); }
 .learn progress::-webkit-progress-value { background: var(--accent); border-radius: 3px; }
 
 .day { padding-bottom: 84px; }
-.timeline { position: relative; margin: 8px 16px 0 0; }
+.timeline { position: relative; margin: 18px 16px 0 0; }
 .slot { position: absolute; left: 0; right: 0; padding: 0; text-align: left; }
 .slot::after, .endline::after { content: ""; position: absolute; top: 0; left: 62px; right: 0; border-top: 1px solid var(--line); }
 .slot.half::after { opacity: .45; }
@@ -130,6 +130,9 @@ main { flex: 1; min-height: 0; overflow-y: auto; padding-top: var(--top); }
 table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
 th, td { padding: 5px 8px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; font-weight: 400; }
 th:first-child { text-align: left; }
+.missed { margin: 0 16px 10px; padding-left: 10px; border-left: 3px solid var(--danger); font-size: 14px; color: var(--ink2); }
+.missday { display: flex; justify-content: space-between; width: 100%; min-height: 32px; padding: 0; text-align: left; }
+.habits .missday span { flex: none; color: var(--danger); font-size: 14px; }
 .habits { padding: 6px 16px; }
 .habits .hint { padding: 0; }
 .habits ul { list-style: none; margin: 8px 0 0; padding: 0; }
@@ -159,3 +162,4 @@ th:first-child { text-align: left; }
 .line { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 52px; }
 .line select { width: auto; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+.notice svg { flex: none; }

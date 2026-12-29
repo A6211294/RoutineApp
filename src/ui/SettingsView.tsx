@@ -50,6 +50,10 @@ export function SettingsView({ settings: s, onSettings, local, onLocal, notify, 
           <span>第二個月起自動規劃</span>
           <input type="checkbox" checked={s.autoPlan} onChange={(e) => onSettings({ autoPlan: e.target.checked })} />
         </label>
+        <label className="switch line">
+          <span>每日檢查 19:00 到 20:00 有沒有行程</span>
+          <input type="checkbox" checked={s.dutyCheck} onChange={(e) => onSettings({ dutyCheck: e.target.checked })} />
+        </label>
         <label className="line">
           <span>提前多久提醒</span>
           <select value={s.reminderLead} onChange={(e) => onSettings({ reminderLead: Number(e.target.value) })}>

@@ -136,7 +136,10 @@ export function planChanges(items: Item[], settings: Settings, now: Date, today:
     const same =
       old && !old.deleted && old.startMin === w.startMin && old.durationMin === w.durationMin &&
       old.title === w.title && old.category === w.category;
-    if (!same) changes.push({ ...w, remind: old?.remind ?? true });
+    if (!same) {
+      const moved = !old || old.deleted || old.startMin !== w.startMin || old.durationMin !== w.durationMin;
+      changes.push({ ...w, remind: old?.remind ?? true, placedAt: moved ? nowMs : old.placedAt });
+    };
   }
   return changes;
 }

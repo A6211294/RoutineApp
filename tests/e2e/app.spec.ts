@@ -142,3 +142,30 @@ test('設定:下班時間影響可排時段,錯誤的 Firebase 設定會提示',
   await expect(page.getByRole('button', { name: '在 19:00 新增行程' })).toBeDisabled();
   await expect(page.getByRole('button', { name: '在 19:30 新增行程' })).toBeEnabled();
 });
+
+test('19:00 到 20:00 沒行程會提示，補上後消失', async ({ page }) => {
+  await open(page, '2027-01-04T19:40:00+08:00');
+  const prompt = page.getByRole('button', { name: /19:00 到 20:00 還沒有行程/ });
+  await prompt.click();
+  await expect(page.getByRole('combobox', { name: /^開始/ })).toHaveValue('1140');
+  await page.getByLabel('要做什麼').fill('跑步');
+  await page.getByRole('button', { name: '儲存' }).click();
+  await expect(page.getByText('19:00 到 20:00', { exact: true })).toBeVisible();
+  await expect(prompt).toBeHidden();
+});
+
+test('App 開著跨過 20:00 會列入異常清單，補登不會消除', async ({ page }) => {
+  await open(page, '2027-01-04T19:55:00+08:00');
+  await expect(page.getByText('點這裡安排')).toBeVisible();
+  await page.clock.fastForward('06:00');
+  await expect(page.getByText('已列入異常清單')).toBeVisible();
+  await expect(page.getByText('點這裡安排')).toBeHidden();
+  await page.getByRole('button', { name: '在 19:30 新增行程' }).click();
+  await page.getByLabel('要做什麼').fill('補登');
+  await page.getByRole('button', { name: '儲存' }).click();
+  await tab(page, '分析');
+  await expect(page.getByRole('heading', { name: '異常清單（1 天）' })).toBeVisible();
+  await noOverflow(page);
+  await page.getByRole('button', { name: /2027\/1\/4/ }).click();
+  await expect(page.getByRole('heading', { name: '1 月 4 日' })).toBeVisible();
+});

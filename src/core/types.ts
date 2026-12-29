@@ -17,6 +17,8 @@ export interface Item {
   status: Status;
   remind: boolean;
   updatedAt: number;
+  /** 排進目前時段的時間,用來判斷是否在每日截止前設定 */
+  placedAt?: number;
   /** 刪除標記，讓其他裝置也能同步到刪除 */
   deleted?: boolean;
   /** 自動規劃產生時的原始名稱;使用者改過或刪過後用來避免重複建議 */
@@ -31,6 +33,8 @@ export interface Settings {
   bedMin: number;
   reminderLead: number;
   autoPlan: boolean;
+  /** 每日檢查 19:00 到 20:00 是否有行程 */
+  dutyCheck: boolean;
   voiceReply: boolean;
   updatedAt: number;
 }
@@ -41,6 +45,7 @@ export const DEFAULT_SETTINGS: Settings = {
   bedMin: 24 * 60,
   reminderLead: 60,
   autoPlan: true,
+  dutyCheck: true,
   voiceReply: true,
   updatedAt: 0,
 };
