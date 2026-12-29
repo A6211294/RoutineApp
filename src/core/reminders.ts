@@ -1,3 +1,4 @@
+import { DUTY_EVERY, DUTY_FROM, DUTY_LABEL, DUTY_TO, dutyApplies, dutyFilled } from './duty';
 import { addDays, fmtTime, toLocalDateTime } from './time';
 import { PLAN_HORIZON, type Item, type Settings } from './types';
 
@@ -46,4 +47,34 @@ export function buildReminders(items: Item[], s: Settings, now: Date, today: str
     });
   }
   return out.sort((a, b) => a.at.getTime() - b.at.getTime());
+}
+
+const dutySlots = Array.from({ length: (DUTY_TO - DUTY_FROM) / DUTY_EVERY }, (_, n) => DUTY_FROM + n * DUTY_EVERY);
+const dutyId = (date: string, min: number) => notificationId(`duty|${date}|${min}`);
+
+/**
+ * 19:00 起每 10 分鐘提示一次，直到 20:00。App 可能沒開著，所以事先排好；
+ * 該時段一有行程，重排時就會取消。
+ */
+export function buildDutyReminders(items: Item[], s: Settings, now: Date, today: string): Reminder[] {
+  const out: Reminder[] = [];
+  for (let n = 0; n < PLAN_HORIZON; n++) {
+    const date = addDays(today, n);
+    if (!dutyApplies(date, s) || dutyFilled(items, date)) continue;
+    for (const min of dutySlots) {
+      const at = toLocalDateTime(date, min);
+      if (at <= now) continue;
+      out.push({
+        id: dutyId(date, min), itemId: '', date, at,
+        title: `${DUTY_LABEL} 還沒有行程`,
+        body: `請在 ${fmtTime(DUTY_TO)} 前安排一項，否則今天會列入異常清單。`,
+      });
+    }
+  }
+  return out;
+}
+
+/** 今天已經設定好時，要從通知列收掉的提示 */
+export function clearableDutyIds(items: Item[], s: Settings, today: string): number[] {
+  return !dutyApplies(today, s) || dutyFilled(items, today) ? dutySlots.map((m) => dutyId(today, m)) : [];
 }

@@ -109,7 +109,8 @@ export function applyActions(
         fail(`「${title}」的時間我沒聽懂，請再說一次。`);
         continue;
       }
-      if (start !== null && start < notBefore) {
+      // 還在進行中的時段仍可補登，已經結束的不行
+      if (start !== null && date === today && start + parts[0] <= nowMin) {
         fail(`今天 ${fmtTime(start)} 已經過了，沒有新增「${title}」。`);
         continue;
       }
@@ -173,7 +174,7 @@ export function applyActions(
       fail('要改成的時間我沒聽懂，請再說一次。');
       continue;
     }
-    if (date < today || (date === today && startMin < nowMin)) {
+    if (date < today || (date === today && startMin + durationMin <= nowMin)) {
       fail(`${fmtDate(date, today)} ${fmtTime(startMin)} 已經過了，沒有更改「${target.title}」。`);
       continue;
     }

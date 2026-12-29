@@ -22,13 +22,13 @@ export function diffReminders(wanted: Reminder[], pendingIds: number[], sigs: Si
 
 let queue: Promise<void> = Promise.resolve();
 
-export function syncReminders(wanted: Reminder[]): Promise<void> {
+export function syncReminders(wanted: Reminder[], clear: number[] = []): Promise<void> {
   if (!isNative()) return Promise.resolve();
-  queue = queue.then(() => run(wanted)).catch((e) => console.error('排定提醒失敗', e));
+  queue = queue.then(() => run(wanted, clear)).catch((e) => console.error('排定提醒失敗', e));
   return queue;
 }
 
-async function run(wanted: Reminder[]) {
+async function run(wanted: Reminder[], clear: number[]) {
   if ((await LocalNotifications.checkPermissions()).display !== 'granted') return;
   await LocalNotifications.createChannel({
     id: CHANNEL, name: '行程提醒', description: '行程開始前的提醒', importance: 4, visibility: 1, vibration: true,
@@ -40,6 +40,7 @@ async function run(wanted: Reminder[]) {
   } catch { /* 重新排定即可 */ }
   const d = diffReminders(wanted, notifications.map((n) => n.id), sigs);
   if (d.cancel.length) await LocalNotifications.cancel({ notifications: d.cancel.map((id) => ({ id })) });
+  if (clear.length) await LocalNotifications.removeDeliveredNotificationsById({ ids: clear });
   if (d.add.length) {
     await LocalNotifications.schedule({
       notifications: d.add.map((r) => ({

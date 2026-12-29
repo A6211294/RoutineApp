@@ -45,7 +45,7 @@ export function EditSheet({ editing, items, settings, today, now, onClose, onSav
     const moved = !item || item.date !== date || item.startMin !== startMin;
     const err =
       validate(items, draft, settings) ??
-      (moved && (date < today || (date === today && startMin < nowMin)) ? '這個時間已經過了，請選晚一點的時間。' : null);
+      (moved && (date < today || (date === today && startMin + durationMin <= nowMin)) ? '這個時間已經過了，請選晚一點的時間。' : null);
     if (err) {
       setError(err);
       return;
