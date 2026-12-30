@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { byDate, byHour, getPhase, inRange, type DayFilter } from '../core/analysis';
 import { DUTY_LABEL } from '../core/duty';
-import { learnHabits } from '../core/planner';
+import { byWeek, learnHabits } from '../core/planner';
 import { addDays, fmtDate, fmtTime, WEEKDAYS } from '../core/time';
 import { LEARNING_DAYS, type Item, type Settings } from '../core/types';
 import { StackedBars } from './Chart';
@@ -66,7 +66,7 @@ export function StatsView({ items, settings, today, missed, onOpenDay }: Props) 
   const total = list.reduce((s, i) => s + i.durationMin / 60, 0);
   const peak = hours.reduce((a, b) => (b.total > a.total ? b : a));
   const top = peak.total ? Object.entries(peak.hours).sort((a, b) => b[1] - a[1])[0][0] : '';
-  const habits = learnHabits(items, today);
+  const habits = byWeek(learnHabits(items, today));
 
   return (
     <div className="page">

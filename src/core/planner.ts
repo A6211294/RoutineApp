@@ -79,6 +79,11 @@ export function learnHabits(items: Item[], today: string): Habit[] {
   return habits.sort((a, b) => a.weekday - b.weekday || b.rate - a.rate || a.startMin - b.startMin);
 }
 
+/** 顯示用：週一到週日，同一天依開始時間 */
+export function byWeek(habits: Habit[]): Habit[] {
+  return [...habits].sort((a, b) => ((a.weekday + 6) % 7) - ((b.weekday + 6) % 7) || a.startMin - b.startMin);
+}
+
 const isUntouchedAuto = (i: Item) => i.source === 'auto' && i.status === 'planned' && !i.deleted;
 
 /**
