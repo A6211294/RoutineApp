@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.speech.RecognizerIntent;
+import android.util.Base64;
 import androidx.activity.result.ActivityResult;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
@@ -21,6 +22,9 @@ import java.util.ArrayList;
 public class VoiceInputPlugin extends Plugin {
 
     private VoiceSession session;
+    private VoiceRecorder recorder;
+    /** record 結束時要回覆的呼叫；取消時也要回覆，畫面才不會一直等 */
+    private PluginCall recording;
 
     /** 在 App 內聆聽。回傳 { text, error, log }，error 是 Android 的語音錯誤碼 */
     @PluginMethod
@@ -31,14 +35,16 @@ public class VoiceInputPlugin extends Plugin {
 
     @PermissionCallback
     private void onPermission(PluginCall call) {
-        if (getPermissionState("microphone") == PermissionState.GRANTED) begin(call);
-        else call.reject("Microphone permission denied", "PERMISSION");
+        if (getPermissionState("microphone") == PermissionState.GRANTED) {
+            if (call.getMethodName().equals("record")) beginRecording(call);
+            else begin(call);
+        } else call.reject("Microphone permission denied", "PERMISSION");
     }
 
     private void begin(PluginCall call) {
         String language = call.getString("language", "zh-TW");
         getActivity().runOnUiThread(() -> {
-            if (session != null) session.cancel();
+            cancelAll();
             session = new VoiceSession(getActivity(), language, new VoiceSession.Callback() {
                 @Override
                 public void onReady() {
@@ -59,10 +65,55 @@ public class VoiceInputPlugin extends Plugin {
         });
     }
 
+    /** App 自己錄一句話。回傳 { audio, spoke, loudest }，audio 是 base64 的 WAV；取消時沒有 audio */
+    @PluginMethod
+    public void record(PluginCall call) {
+        if (getPermissionState("microphone") == PermissionState.GRANTED) beginRecording(call);
+        else requestPermissionForAlias("microphone", call, "onPermission");
+    }
+
+    private void beginRecording(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            cancelAll();
+            recording = call;
+            recorder = new VoiceRecorder(new VoiceRecorder.Callback() {
+                @Override
+                public void onReady() {
+                    notifyListeners("ready", new JSObject());
+                }
+
+                @Override
+                public void onSpeech() {
+                    notifyListeners("speech", new JSObject());
+                }
+
+                @Override
+                public void onDone(byte[] wav, boolean spoke, double loudest) {
+                    String audio = wav == null ? null : Base64.encodeToString(wav, Base64.NO_WRAP);
+                    getActivity().runOnUiThread(() -> {
+                        if (recording != call) return;
+                        recording = null;
+                        if (audio == null) call.reject("Microphone unavailable", "MICROPHONE");
+                        else call.resolve(new JSObject().put("audio", audio).put("spoke", spoke).put("loudest", Math.round(loudest)));
+                    });
+                }
+            });
+            recorder.start();
+        });
+    }
+
+    private void cancelAll() {
+        if (session != null) session.cancel();
+        if (recorder != null) recorder.cancel();
+        if (recording != null) recording.resolve(new JSObject());
+        recording = null;
+    }
+
     @PluginMethod
     public void stop(PluginCall call) {
         getActivity().runOnUiThread(() -> {
             if (session != null) session.stop();
+            if (recorder != null) recorder.stop();
             call.resolve();
         });
     }
@@ -70,7 +121,7 @@ public class VoiceInputPlugin extends Plugin {
     @PluginMethod
     public void cancel(PluginCall call) {
         getActivity().runOnUiThread(() -> {
-            if (session != null) session.cancel();
+            cancelAll();
             call.resolve();
         });
     }
@@ -101,11 +152,11 @@ public class VoiceInputPlugin extends Plugin {
     /** 離開 App 後系統不給收音，直接結束 */
     @Override
     protected void handleOnStop() {
-        if (session != null) session.cancel();
+        cancelAll();
     }
 
     @Override
     protected void handleOnDestroy() {
-        if (session != null) session.cancel();
+        cancelAll();
     }
 }

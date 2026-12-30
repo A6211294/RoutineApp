@@ -1,5 +1,6 @@
 import { TextToSpeech } from '@capacitor-community/text-to-speech';
 import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
+import { GeminiError, transcribe } from './gemini';
 import { isNative } from './notify';
 
 const LANG = 'zh-TW';
@@ -7,10 +8,11 @@ const DIALOG_KEY = 'routine.voice.dialog';
 
 interface VoiceInputPlugin {
   listen(o: { language: string }): Promise<{ text: string; error: number; log: string }>;
+  record(): Promise<{ audio?: string; spoke?: boolean; loudest?: number }>;
   dialog(o: { language: string; prompt: string }): Promise<{ text: string }>;
   stop(): Promise<void>;
   cancel(): Promise<void>;
-  addListener(e: 'ready', cb: () => void): Promise<PluginListenerHandle>;
+  addListener(e: 'ready' | 'speech', cb: () => void): Promise<PluginListenerHandle>;
   addListener(e: 'partial', cb: (d: { text: string }) => void): Promise<PluginListenerHandle>;
 }
 const VoiceInput = registerPlugin<VoiceInputPlugin>('VoiceInput');
@@ -38,16 +40,63 @@ export interface ListenHooks {
   onReady?: () => void;
   /** 辨識到一半的文字 */
   onPartial?: (text: string) => void;
+  /** 偵測到有人說話（Gemini 聽寫） */
+  onSpeech?: () => void;
+  /** 說完了，正在轉成文字（Gemini 聽寫） */
+  onTranscribing?: () => void;
 }
 
+export interface GeminiAccess { key: string; model: string }
+
 /** 聽一句話。沒聽到內容時回傳空字串，無法使用時丟出可直接顯示的錯誤 */
-export async function listen(hooks: ListenHooks = {}): Promise<string> {
+export async function listen(hooks: ListenHooks = {}, gemini?: GeminiAccess): Promise<string> {
   const mine = ++turn;
   diagnosis = '';
   // 停止朗讀沒有回應時，不要卡住聆聽
   await Promise.race([stopSpeaking(), new Promise((r) => setTimeout(r, 500))]);
   if (mine !== turn) return '';
-  return isNative() ? listenNative(hooks, mine) : listenWeb(hooks);
+  if (!isNative()) return listenWeb(hooks);
+  return gemini ? listenGemini(hooks, mine, gemini) : listenNative(hooks, mine);
+}
+
+/** 整段錄音的最大音量低於這個值，表示麥克風沒有送出聲音 */
+const DEAD_LEVEL = 8;
+
+function micError(e: unknown): Error {
+  const code = (e as { code?: string }).code;
+  if (code === 'PERMISSION') return new Error('需要麥克風權限才能用語音，可到系統設定開啟。');
+  if (code === 'MICROPHONE') return new Error('麥克風無法使用，可能正被其他 App 佔用。請關閉通話或錄音後再試。');
+  return e as Error;
+}
+
+/** App 自己錄音，再交給 Gemini 轉成文字，不依賴手機的辨識服務 */
+async function listenGemini(hooks: ListenHooks, mine: number, g: GeminiAccess): Promise<string> {
+  const handles = await Promise.all([
+    VoiceInput.addListener('ready', () => hooks.onReady?.()),
+    VoiceInput.addListener('speech', () => hooks.onSpeech?.()),
+  ]);
+  let r: Awaited<ReturnType<VoiceInputPlugin['record']>>;
+  try {
+    if (mine !== turn) return '';
+    r = await VoiceInput.record();
+  } catch (e) {
+    throw micError(e);
+  } finally {
+    handles.forEach((h) => void h.remove());
+  }
+  if (mine !== turn || !r.audio) return '';
+  const loudest = r.loudest ?? 0;
+  diagnosis = `App 錄音，${r.spoke ? '有' : '沒'}偵測到說話，音量 ${loudest}`;
+  if (loudest < DEAD_LEVEL) {
+    throw new Error('麥克風沒有收到任何聲音。請確認快速設定裡的「麥克風存取」已開啟；有連接藍牙裝置時，請先中斷再試。');
+  }
+  if (!r.spoke) return '';
+  hooks.onTranscribing?.();
+  try {
+    return await transcribe(g.key, g.model, r.audio);
+  } catch (e) {
+    throw new Error(`${e instanceof GeminiError ? e.message : '連不上 Gemini'}，沒有轉成文字。請再試一次或直接打字。`);
+  }
 }
 
 async function listenNative(hooks: ListenHooks, mine: number): Promise<string> {
@@ -66,8 +115,7 @@ async function listenNative(hooks: ListenHooks, mine: number): Promise<string> {
     if (r.text || !r.error) return r.text;
     error = r.error;
   } catch (e) {
-    if ((e as { code?: string }).code === 'PERMISSION') throw new Error('需要麥克風權限才能用語音，可到系統設定開啟。');
-    throw e;
+    throw micError(e);
   } finally {
     handles.forEach((h) => void h.remove());
   }

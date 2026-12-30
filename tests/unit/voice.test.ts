@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const v = vi.hoisted(() => ({
   result: async (): Promise<{ text: string; error: number; log?: string }> => ({ text: '', error: 0 }),
   dialog: async (): Promise<{ text: string }> => ({ text: '' }),
+  record: async (): Promise<object> => ({}),
   dialogs: 0,
   events: {} as Record<string, (d: unknown) => void>,
   removed: 0,
@@ -11,6 +12,7 @@ vi.mock('@capacitor/core', () => ({
   Capacitor: { isNativePlatform: () => true },
   registerPlugin: () => ({
     listen: () => v.result(),
+    record: () => v.record(),
     dialog: () => { v.dialogs++; return v.dialog(); },
     stop: async () => {},
     cancel: async () => {},
@@ -85,5 +87,44 @@ describe('手機語音輸入', () => {
     await cancelListening();
     expect(await p).toBe('');
     expect(started).toBe(false);
+  });
+});
+
+describe('Gemini 聽寫', () => {
+  const g = { key: 'k', model: 'm' };
+  const reply = (json: unknown, status = 200) => {
+    const f = vi.fn(async (_u: string, _o: { body: string; headers: Record<string, string> }) => new Response(JSON.stringify(json), { status }));
+    vi.stubGlobal('fetch', f);
+    return f;
+  };
+  const text = (t: string) => ({ candidates: [{ content: { parts: [{ text: JSON.stringify({ text: t }) }] } }] });
+
+  it('錄音傳給 Gemini 並回傳文字', async () => {
+    const f = reply(text(' 明天七點跑步 '));
+    v.record = async () => { v.events.speech(undefined); return { audio: 'QUJD', spoke: true, loudest: 3000 }; };
+    const seen: string[] = [];
+    expect(await listen({ onSpeech: () => seen.push('speech'), onTranscribing: () => seen.push('transcribing') }, g)).toBe('明天七點跑步');
+    expect(seen).toEqual(['speech', 'transcribing']);
+    expect(JSON.parse(f.mock.calls[0][1].body).contents[0].parts[0].inlineData).toEqual({ mimeType: 'audio/wav', data: 'QUJD' });
+  });
+  it('沒有人說話或已取消時不傳送錄音', async () => {
+    const f = reply(text('x'));
+    v.record = async () => ({ audio: 'QUJD', spoke: false, loudest: 90 });
+    expect(await listen({}, g)).toBe('');
+    expect(voiceDiagnosis()).toBe('App 錄音，沒偵測到說話，音量 90');
+    v.record = async () => ({});
+    expect(await listen({}, g)).toBe('');
+    v.record = async () => { await cancelListening(); return { audio: 'QUJD', spoke: true, loudest: 3000 }; };
+    expect(await listen({}, g)).toBe('');
+    expect(f).not.toHaveBeenCalled();
+  });
+  it('麥克風沒聲音、被佔用、Gemini 失敗時說明原因', async () => {
+    reply({ error: { message: 'x' } }, 429);
+    v.record = async () => ({ audio: 'QUJD', spoke: false, loudest: 0 });
+    await expect(listen({}, g)).rejects.toThrow('麥克風沒有收到任何聲音');
+    v.record = async () => { throw Object.assign(new Error('x'), { code: 'MICROPHONE' }); };
+    await expect(listen({}, g)).rejects.toThrow('佔用');
+    v.record = async () => ({ audio: 'QUJD', spoke: true, loudest: 3000 });
+    await expect(listen({}, g)).rejects.toThrow('用量已達上限，沒有轉成文字');
   });
 });

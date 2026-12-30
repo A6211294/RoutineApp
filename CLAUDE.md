@@ -62,5 +62,6 @@ npm run test:cloud   # Firestore 同步與安全規則，需要 firebase-tools �
 | 行程開始前 1 小時提醒 | `src/core/reminders.ts` |
 | 19:00 到 20:00 時段本身必須有行程；沒有就每 10 分鐘提示，到 20:00 仍沒有就列入異常清單 | `src/core/duty.ts` |
 | 助理的中文解析、Gemini | `src/core/parser.ts`、`src/services/gemini.ts` |
-| 語音輸入：自動接續、換辨識服務、系統視窗備援 | `src/services/voice.ts`、`android/app/src/main/java/com/routine/afterwork/VoiceSession.java` |
+| 語音輸入（預設）：App 錄音後由 Gemini 轉文字 | `src/services/voice.ts`、`android/app/src/main/java/com/routine/afterwork/VoiceRecorder.java`、`SpeechGate.java` |
+| 語音輸入（沒有金鑰或選手機內建時）：自動接續、換辨識服務、系統視窗備援 | 同目錄的 `VoiceSession.java` |
 | Firestore 同步 | `src/services/cloud.ts`、`firestore.rules` |

@@ -90,6 +90,8 @@ export function Assistant({ store, local, messages, setMessages, onSave, onUndo,
     if (settings.voiceReply) void speak(answer);
   };
 
+  const gemini = local.geminiKey && local.voiceEngine === 'gemini' ? { key: local.geminiKey, model: local.geminiModel } : undefined;
+
   const mic = async (useDialog = false) => {
     if (state === 'listening') return void stopListening();
     setState('listening');
@@ -98,12 +100,12 @@ export function Assistant({ store, local, messages, setMessages, onSave, onUndo,
     try {
       const heard = useDialog
         ? await listenDialog()
-        : await listen({ onReady: () => setReady(true), onPartial: setHeardSoFar });
+        : await listen({ onReady: () => setReady(true), onPartial: setHeardSoFar, onTranscribing: () => alive.current && setState('thinking') }, gemini);
       // 聆聽途中已離開這一頁，就不要再執行
       if (!alive.current) return;
       setState('idle');
       if (heard) await send(heard);
-      else add({ role: 'bot', text: '沒有聽到聲音，請再按一次麥克風。', offerDialog: !useDialog && canUseDialog(), diagnosis: useDialog ? undefined : voiceDiagnosis() });
+      else add({ role: 'bot', text: '沒有聽到聲音，請再按一次麥克風。', offerDialog: !useDialog && !gemini && canUseDialog(), diagnosis: useDialog ? undefined : voiceDiagnosis() });
     } catch (e) {
       if (!alive.current) return;
       setState('idle');

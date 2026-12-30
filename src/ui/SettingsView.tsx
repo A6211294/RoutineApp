@@ -86,7 +86,14 @@ export function SettingsView({ settings: s, onSettings, local, onLocal, notify, 
           <span>模型</span>
           <input value={local.geminiModel} autoCapitalize="none" onChange={(e) => onLocal({ geminiModel: e.target.value.trim() })} />
         </label>
-        <p className="sub">金鑰只存在這支手機。使用 Gemini 時，指令、未來 14 天的行程和習慣摘要會傳給 Google。沒有金鑰時使用內建解析。</p>
+        <label className="field">
+          <span>語音轉文字</span>
+          <select value={local.voiceEngine} disabled={!local.geminiKey} onChange={(e) => onLocal({ voiceEngine: e.target.value as 'gemini' | 'phone' })}>
+            <option value="gemini">Gemini 聽寫（錄音會傳給 Google）</option>
+            <option value="phone">手機內建辨識</option>
+          </select>
+        </label>
+        <p className="sub">金鑰只存在這支手機。使用 Gemini 時，指令、未來 14 天的行程和習慣摘要會傳給 Google。沒有金鑰時使用內建解析和手機內建辨識。</p>
       </section>
     </div>
   );

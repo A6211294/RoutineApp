@@ -4,6 +4,8 @@ import { DEFAULT_MODEL } from './gemini';
 export interface LocalConfig {
   geminiKey: string;
   geminiModel: string;
+  /** 語音轉文字的方式；gemini 需要金鑰，沒有金鑰時用手機內建 */
+  voiceEngine: 'gemini' | 'phone';
   firebase: string;
 }
 
@@ -14,7 +16,7 @@ export function loadLocal(): LocalConfig {
   try {
     saved = JSON.parse(localStorage.getItem(KEY) ?? '{}');
   } catch { /* 用預設值 */ }
-  return { geminiKey: '', geminiModel: DEFAULT_MODEL, firebase: '', ...saved };
+  return { geminiKey: '', geminiModel: DEFAULT_MODEL, voiceEngine: 'gemini', firebase: '', ...saved };
 }
 
 export function saveLocal(c: LocalConfig): void {
