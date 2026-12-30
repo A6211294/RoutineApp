@@ -35,6 +35,7 @@ public class VoiceSessionTest {
     private final List<String> done = new ArrayList<>();
     private final List<String> partials = new ArrayList<>();
     private int ready = 0;
+    private String log = "";
     private VoiceSession session;
 
     private final VoiceSession.Callback callback = new VoiceSession.Callback() {
@@ -49,7 +50,8 @@ public class VoiceSessionTest {
         }
 
         @Override
-        public void onDone(String text, int error) {
+        public void onDone(String text, int error, String l) {
+            log = l;
             done.add(text + "|" + error);
         }
     };
@@ -117,10 +119,70 @@ public class VoiceSessionTest {
 
     @Test
     public void 一直安靜超過時限就結束() {
-        pass(100);
+        for (long t = 0; done.isEmpty() && t < VoiceSession.HARD_LIMIT; t += 1000) {
+            latest().triggerOnReadyForSpeech(new Bundle());
+            pass(1000);
+            latest().triggerOnError(SpeechRecognizer.ERROR_SPEECH_TIMEOUT);
+            pass(VoiceSession.RESTART_DELAY + 50);
+        }
+        assertEquals(List.of("|0"), done);
+    }
+
+    @Test
+    public void 有說話卻認不出來時換服務() {
         latest().triggerOnReadyForSpeech(new Bundle());
-        pass(VoiceSession.QUIET_LIMIT);
+        session.round.onBeginningOfSpeech();
+        latest().triggerOnError(SpeechRecognizer.ERROR_NO_MATCH);
+        pass(VoiceSession.RESTART_DELAY + 50);
+        latest().triggerOnReadyForSpeech(new Bundle());
+        session.round.onBeginningOfSpeech();
+        latest().triggerOnError(SpeechRecognizer.ERROR_NO_MATCH);
+        pass(VoiceSession.RESTART_DELAY + 50);
+        session.stop();
+        pass(VoiceSession.STOP_LIMIT + 50);
+        assertTrue(log, log.startsWith("Google 代碼 7，有偵測到說話，音量 0；預設 代碼 7，有偵測到說話，音量 0"));
+    }
+
+    @Test
+    public void 準備好卻一直收不到聲音時換服務而不是空等() {
+        latest().triggerOnReadyForSpeech(new Bundle());
+        pass(VoiceSession.HEAR_LIMIT + VoiceSession.RESTART_DELAY + 50);
+        latest().triggerOnReadyForSpeech(new Bundle());
+        assertEquals(2, ready);
+        latest().triggerOnResults(words("瑜伽"));
+        assertEquals(List.of("瑜伽|0"), done);
+        assertTrue(log.startsWith("Google 沒偵測到聲音"));
+    }
+
+    @Test
+    public void 說話中不會被當成沒聲音而中斷() {
+        latest().triggerOnReadyForSpeech(new Bundle());
+        session.round.onBeginningOfSpeech();
+        SpeechRecognizer before = ShadowSpeechRecognizer.getLatestSpeechRecognizer();
+        pass(VoiceSession.HEAR_LIMIT * 2);
+        assertTrue(before == ShadowSpeechRecognizer.getLatestSpeechRecognizer());
+        assertTrue(done.isEmpty());
+    }
+
+    @Test
+    public void 備用服務壞掉時會回到能用的服務() {
+        latest().triggerOnReadyForSpeech(new Bundle());
+        session.round.onBeginningOfSpeech();
+        latest().triggerOnError(SpeechRecognizer.ERROR_NO_MATCH);
+        pass(VoiceSession.RESTART_DELAY + 50);
+        error(13);
+        error(13);
+        assertTrue(done.isEmpty());
+        latest().triggerOnReadyForSpeech(new Bundle());
+        latest().triggerOnResults(words("跑步"));
+        assertEquals(List.of("跑步|0"), done);
+    }
+
+    @Test
+    public void 接續空檔按停止會立刻結束() {
+        latest().triggerOnReadyForSpeech(new Bundle());
         latest().triggerOnError(SpeechRecognizer.ERROR_SPEECH_TIMEOUT);
+        session.stop();
         assertEquals(List.of("|0"), done);
     }
 

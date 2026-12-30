@@ -164,3 +164,4 @@ th:first-child { text-align: left; }
 .line select { width: auto; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 .notice svg { flex: none; }
+.msg .diag { margin: 8px 0 0; overflow-wrap: anywhere; }

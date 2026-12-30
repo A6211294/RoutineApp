@@ -5,7 +5,7 @@ import type { Store } from '../core/store';
 import type { Item } from '../core/types';
 import { askGemini, buildPrompt, GeminiError } from '../services/gemini';
 import type { LocalConfig } from '../services/local';
-import { canUseDialog, cancelListening, listen, listenDialog, speak, stopListening, stopSpeaking } from '../services/voice';
+import { canUseDialog, cancelListening, listen, listenDialog, speak, stopListening, stopSpeaking, voiceDiagnosis } from '../services/voice';
 import { Icon } from './icons';
 
 export interface Message {
@@ -15,6 +15,8 @@ export interface Message {
   undo?: Item[];
   /** 沒聽到聲音時，提供改用系統語音視窗的按鈕 */
   offerDialog?: boolean;
+  /** 語音沒成功時的經過，讓使用者能截圖回報 */
+  diagnosis?: string;
 }
 
 interface Props {
@@ -101,11 +103,11 @@ export function Assistant({ store, local, messages, setMessages, onSave, onUndo,
       if (!alive.current) return;
       setState('idle');
       if (heard) await send(heard);
-      else add({ role: 'bot', text: '沒有聽到聲音，請再按一次麥克風。', offerDialog: !useDialog && canUseDialog() });
+      else add({ role: 'bot', text: '沒有聽到聲音，請再按一次麥克風。', offerDialog: !useDialog && canUseDialog(), diagnosis: useDialog ? undefined : voiceDiagnosis() });
     } catch (e) {
       if (!alive.current) return;
       setState('idle');
-      add({ role: 'bot', text: (e as Error).message });
+      add({ role: 'bot', text: (e as Error).message, diagnosis: voiceDiagnosis() });
     }
   };
 
@@ -130,6 +132,7 @@ export function Assistant({ store, local, messages, setMessages, onSave, onUndo,
           <div key={n} className={`msg ${m.role}`}>
             {m.note && <small>{m.note}</small>}
             <p>{m.text}</p>
+            {m.diagnosis && <small className="diag">語音紀錄：{m.diagnosis}</small>}
             {m.offerDialog && <button className="link" disabled={state !== 'idle'} onClick={() => void mic(true)}>改用系統語音視窗</button>}
             {m.undo && (
               <button className="link" onClick={() => {

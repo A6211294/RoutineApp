@@ -22,7 +22,7 @@ public class VoiceInputPlugin extends Plugin {
 
     private VoiceSession session;
 
-    /** 在 App 內聆聽。回傳 { text, error }，error 是 Android 的語音錯誤碼 */
+    /** 在 App 內聆聽。回傳 { text, error, log }，error 是 Android 的語音錯誤碼 */
     @PluginMethod
     public void listen(PluginCall call) {
         if (getPermissionState("microphone") == PermissionState.GRANTED) begin(call);
@@ -51,8 +51,8 @@ public class VoiceInputPlugin extends Plugin {
                 }
 
                 @Override
-                public void onDone(String text, int error) {
-                    call.resolve(new JSObject().put("text", text).put("error", error));
+                public void onDone(String text, int error, String log) {
+                    call.resolve(new JSObject().put("text", text).put("error", error).put("log", log));
                 }
             });
             session.start();
@@ -96,6 +96,12 @@ public class VoiceInputPlugin extends Plugin {
             ? result.getData().getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
             : null;
         call.resolve(new JSObject().put("text", list == null || list.isEmpty() ? "" : list.get(0)));
+    }
+
+    /** 離開 App 後系統不給收音，直接結束 */
+    @Override
+    protected void handleOnStop() {
+        if (session != null) session.cancel();
     }
 
     @Override

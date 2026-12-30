@@ -6,7 +6,7 @@ const LANG = 'zh-TW';
 const DIALOG_KEY = 'routine.voice.dialog';
 
 interface VoiceInputPlugin {
-  listen(o: { language: string }): Promise<{ text: string; error: number }>;
+  listen(o: { language: string }): Promise<{ text: string; error: number; log: string }>;
   dialog(o: { language: string; prompt: string }): Promise<{ text: string }>;
   stop(): Promise<void>;
   cancel(): Promise<void>;
@@ -27,6 +27,11 @@ interface WebRecognition {
 }
 
 let web: WebRecognition | null = null;
+let turn = 0;
+let diagnosis = '';
+
+/** 最近一次聆聽的經過，沒有成功時顯示，方便找原因 */
+export const voiceDiagnosis = () => diagnosis;
 
 export interface ListenHooks {
   /** 真的開始收音了 */
@@ -37,11 +42,15 @@ export interface ListenHooks {
 
 /** 聽一句話。沒聽到內容時回傳空字串，無法使用時丟出可直接顯示的錯誤 */
 export async function listen(hooks: ListenHooks = {}): Promise<string> {
-  await stopSpeaking();
-  return isNative() ? listenNative(hooks) : listenWeb(hooks);
+  const mine = ++turn;
+  diagnosis = '';
+  // 停止朗讀沒有回應時，不要卡住聆聽
+  await Promise.race([stopSpeaking(), new Promise((r) => setTimeout(r, 500))]);
+  if (mine !== turn) return '';
+  return isNative() ? listenNative(hooks, mine) : listenWeb(hooks);
 }
 
-async function listenNative(hooks: ListenHooks): Promise<string> {
+async function listenNative(hooks: ListenHooks, mine: number): Promise<string> {
   // 這支手機先前只有系統視窗能用，就直接開它
   if (localStorage.getItem(DIALOG_KEY)) return listenDialog();
   const handles = await Promise.all([
@@ -50,7 +59,10 @@ async function listenNative(hooks: ListenHooks): Promise<string> {
   ]);
   let error: number;
   try {
+    // 還沒開始就離開了畫面
+    if (mine !== turn) return '';
     const r = await VoiceInput.listen({ language: LANG });
+    diagnosis = r.log ?? '';
     if (r.text || !r.error) return r.text;
     error = r.error;
   } catch (e) {
@@ -106,6 +118,7 @@ export async function stopListening(): Promise<void> {
 
 /** 離開畫面，不需要結果 */
 export async function cancelListening(): Promise<void> {
+  turn++;
   if (isNative()) await VoiceInput.cancel().catch(() => {});
   else web?.stop();
 }

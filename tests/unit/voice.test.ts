@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const v = vi.hoisted(() => ({
-  result: async (): Promise<{ text: string; error: number }> => ({ text: '', error: 0 }),
+  result: async (): Promise<{ text: string; error: number; log?: string }> => ({ text: '', error: 0 }),
   dialog: async (): Promise<{ text: string }> => ({ text: '' }),
   dialogs: 0,
   events: {} as Record<string, (d: unknown) => void>,
@@ -19,7 +19,7 @@ vi.mock('@capacitor/core', () => ({
 }));
 vi.mock('@capacitor/local-notifications', () => ({ LocalNotifications: {} }));
 vi.mock('@capacitor-community/text-to-speech', () => ({ TextToSpeech: { stop: async () => {}, speak: async () => {} } }));
-import { canUseDialog, listen, listenDialog } from '../../src/services/voice';
+import { canUseDialog, cancelListening, listen, listenDialog, voiceDiagnosis } from '../../src/services/voice';
 
 beforeEach(() => {
   const m = new Map<string, string>();
@@ -69,5 +69,21 @@ describe('手機語音輸入', () => {
   it('系統視窗按取消時不記住', async () => {
     expect(await listenDialog()).toBe('');
     expect(canUseDialog()).toBe(true);
+  });
+  it('保留聆聽經過供回報,下次聆聽時清掉', async () => {
+    v.result = async () => ({ text: '', error: 0, log: 'Google 代碼 7' });
+    await listen();
+    expect(voiceDiagnosis()).toBe('Google 代碼 7');
+    v.result = async () => ({ text: '跑步', error: 0, log: '' });
+    await listen();
+    expect(voiceDiagnosis()).toBe('');
+  });
+  it('還沒開始收音就離開畫面時,不會在背景聆聽', async () => {
+    let started = false;
+    v.result = async () => { started = true; return { text: 'x', error: 0 }; };
+    const p = listen();
+    await cancelListening();
+    expect(await p).toBe('');
+    expect(started).toBe(false);
   });
 });
