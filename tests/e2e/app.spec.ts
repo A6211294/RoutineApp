@@ -169,3 +169,31 @@ test('App 開著跨過 20:00 會列入異常清單，補登不會消除', async 
   await page.getByRole('button', { name: /2027\/1\/4/ }).click();
   await expect(page.getByRole('heading', { name: '1 月 4 日' })).toBeVisible();
 });
+
+test('說話時即時顯示文字，沒聽到時可以再試', async ({ page }) => {
+  await page.addInitScript(() => {
+    const words = ['', '今天晚上九點瑜伽'];
+    class Fake {
+      onstart!: () => void; onresult!: (e: unknown) => void; onend!: () => void; lang = '';
+      start() {
+        const w = words.shift()!;
+        setTimeout(() => {
+          this.onstart();
+          if (w) this.onresult({ results: [[{ transcript: w }]] });
+        }, 50);
+      }
+      stop() { this.onend(); }
+    }
+    Object.assign(window, { SpeechRecognition: Fake, webkitSpeechRecognition: Fake });
+  });
+  await open(page, '2027-01-04T17:00:00+08:00');
+  await tab(page, '助理');
+  await page.getByRole('button', { name: '用語音說' }).click();
+  await expect(page.getByPlaceholder('請說話')).toBeVisible();
+  await page.getByRole('button', { name: '停止聆聽' }).click();
+  await expect(page.getByText('沒有聽到聲音')).toBeVisible();
+  await page.getByRole('button', { name: '用語音說' }).click();
+  await expect(page.getByText('今天晚上九點瑜伽')).toBeVisible();
+  await page.getByRole('button', { name: '停止聆聽' }).click();
+  await expect(page.getByText(/已安排 今天.*21:00 到 22:00 瑜伽/)).toBeVisible();
+});

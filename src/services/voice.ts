@@ -1,12 +1,25 @@
-import { SpeechRecognition } from '@capacitor-community/speech-recognition';
 import { TextToSpeech } from '@capacitor-community/text-to-speech';
+import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import { isNative } from './notify';
 
 const LANG = 'zh-TW';
+const DIALOG_KEY = 'routine.voice.dialog';
+
+interface VoiceInputPlugin {
+  listen(o: { language: string }): Promise<{ text: string; error: number }>;
+  dialog(o: { language: string; prompt: string }): Promise<{ text: string }>;
+  stop(): Promise<void>;
+  cancel(): Promise<void>;
+  addListener(e: 'ready', cb: () => void): Promise<PluginListenerHandle>;
+  addListener(e: 'partial', cb: (d: { text: string }) => void): Promise<PluginListenerHandle>;
+}
+const VoiceInput = registerPlugin<VoiceInputPlugin>('VoiceInput');
 
 interface WebRecognition {
   lang: string;
-  onresult: (e: { results: { 0: { transcript: string } }[] }) => void;
+  interimResults: boolean;
+  onstart: () => void;
+  onresult: (e: { results: ArrayLike<{ 0: { transcript: string } }> }) => void;
   onerror: (e: { error: string }) => void;
   onend: () => void;
   start(): void;
@@ -15,26 +28,56 @@ interface WebRecognition {
 
 let web: WebRecognition | null = null;
 
+export interface ListenHooks {
+  /** 真的開始收音了 */
+  onReady?: () => void;
+  /** 辨識到一半的文字 */
+  onPartial?: (text: string) => void;
+}
+
 /** 聽一句話。沒聽到內容時回傳空字串，無法使用時丟出可直接顯示的錯誤 */
-export async function listen(): Promise<string> {
+export async function listen(hooks: ListenHooks = {}): Promise<string> {
   await stopSpeaking();
-  if (isNative()) {
-    if (!(await SpeechRecognition.available()).available) {
-      throw new Error('這支手機沒有語音辨識服務，請安裝或啟用 Google App,或直接打字。');
-    }
-    let p = await SpeechRecognition.checkPermissions();
-    if (p.speechRecognition !== 'granted') p = await SpeechRecognition.requestPermissions();
-    if (p.speechRecognition !== 'granted') throw new Error('需要麥克風權限才能用語音，可到系統設定開啟。');
-    try {
-      const r = await SpeechRecognition.start({ language: LANG, maxResults: 1, partialResults: false, popup: false });
-      return r.matches?.[0] ?? '';
-    } catch (e) {
-      const m = String((e as Error).message ?? e);
-      if (/No match|No speech|Client side/i.test(m)) return '';
-      if (/network/i.test(m)) throw new Error('語音辨識需要網路，請檢查連線或直接打字。');
-      throw new Error('語音辨識沒有成功，請再試一次。');
-    }
+  return isNative() ? listenNative(hooks) : listenWeb(hooks);
+}
+
+async function listenNative(hooks: ListenHooks): Promise<string> {
+  // 這支手機先前只有系統視窗能用，就直接開它
+  if (localStorage.getItem(DIALOG_KEY)) return listenDialog();
+  const handles = await Promise.all([
+    VoiceInput.addListener('ready', () => hooks.onReady?.()),
+    VoiceInput.addListener('partial', (d) => hooks.onPartial?.(d.text)),
+  ]);
+  let error: number;
+  try {
+    const r = await VoiceInput.listen({ language: LANG });
+    if (r.text || !r.error) return r.text;
+    error = r.error;
+  } catch (e) {
+    if ((e as { code?: string }).code === 'PERMISSION') throw new Error('需要麥克風權限才能用語音，可到系統設定開啟。');
+    throw e;
+  } finally {
+    handles.forEach((h) => void h.remove());
   }
+  if (error === 1 || error === 2) throw new Error(`語音辨識需要網路，請檢查連線或直接打字。（代碼 ${error}）`);
+  return listenDialog(error);
+}
+
+/** 改用系統的語音輸入視窗；成功的話，之後都用它 */
+export async function listenDialog(error?: number): Promise<string> {
+  try {
+    const { text } = await VoiceInput.dialog({ language: LANG, prompt: '請說出要安排的事' });
+    if (text) localStorage.setItem(DIALOG_KEY, '1');
+    return text;
+  } catch {
+    localStorage.removeItem(DIALOG_KEY);
+    throw new Error(`這支手機的語音辨識無法使用，請安裝或更新 Google App，或直接打字。${error ? `（代碼 ${error}）` : ''}`);
+  }
+}
+
+export const canUseDialog = () => isNative() && !localStorage.getItem(DIALOG_KEY);
+
+async function listenWeb(hooks: ListenHooks): Promise<string> {
   const w = window as unknown as Record<string, new () => WebRecognition>;
   const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
   if (!Ctor) throw new Error('這個瀏覽器不支援語音輸入，請直接打字。');
@@ -43,16 +86,27 @@ export async function listen(): Promise<string> {
     const r = new Ctor();
     web = r;
     r.lang = LANG;
-    r.onresult = (e) => { text = e.results[0][0].transcript; };
+    r.interimResults = true;
+    r.onstart = () => hooks.onReady?.();
+    r.onresult = (e) => {
+      text = Array.from(e.results, (x) => x[0].transcript).join('');
+      hooks.onPartial?.(text);
+    };
     r.onerror = (e) => (e.error === 'no-speech' || e.error === 'aborted' ? resolve('') : reject(new Error('語音辨識沒有成功，請再試一次。')));
     r.onend = () => resolve(text);
     r.start();
   });
 }
 
+/** 說完了，等最後結果 */
 export async function stopListening(): Promise<void> {
-  // 原生外掛的 stop() 成功時不會回應，所以不等待它
-  if (isNative()) void SpeechRecognition.stop().catch(() => {});
+  if (isNative()) await VoiceInput.stop().catch(() => {});
+  else web?.stop();
+}
+
+/** 離開畫面，不需要結果 */
+export async function cancelListening(): Promise<void> {
+  if (isNative()) await VoiceInput.cancel().catch(() => {});
   else web?.stop();
 }
 

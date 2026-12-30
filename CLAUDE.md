@@ -32,6 +32,7 @@
 npx tsc --noEmit     # 型別檢查
 npm test             # 單元測試
 npm run test:e2e     # 介面測試
+(cd android && ./gradlew :app:testDebugUnitTest)   # 語音輸入的 Android 端，需要 JDK 21 與 Android SDK
 npm run test:cloud   # Firestore 同步與安全規則，需要 firebase-tools 與 JDK 25
 ```
 
@@ -61,4 +62,5 @@ npm run test:cloud   # Firestore 同步與安全規則，需要 firebase-tools �
 | 行程開始前 1 小時提醒 | `src/core/reminders.ts` |
 | 19:00 到 20:00 時段本身必須有行程；沒有就每 10 分鐘提示，到 20:00 仍沒有就列入異常清單 | `src/core/duty.ts` |
 | 助理的中文解析、Gemini | `src/core/parser.ts`、`src/services/gemini.ts` |
+| 語音輸入：自動接續、換辨識服務、系統視窗備援 | `src/services/voice.ts`、`android/app/src/main/java/com/routine/afterwork/VoiceSession.java` |
 | Firestore 同步 | `src/services/cloud.ts`、`firestore.rules` |
