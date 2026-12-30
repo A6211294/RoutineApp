@@ -57,7 +57,7 @@ npm run test:cloud   # Firestore 同步與安全規則，需要 firebase-tools �
 
 | 規則 | 位置 |
 |---|---|
-| 每項行程 1 到 2 小時、在下班後到就寢前、不可重疊 | `src/core/rules.ts` |
+| 每項行程 1 到 5 小時（半小時為單位）、在下班後到就寢前、不可重疊 | `src/core/rules.ts` |
 | 滿 30 天後自動規劃未來 21 天 | `src/core/planner.ts` |
 | 行程開始前 1 小時提醒 | `src/core/reminders.ts` |
 | 19:00 到 20:00 時段本身必須有行程；沒有就每 10 分鐘提示，到 20:00 仍沒有就列入異常清單 | `src/core/duty.ts` |

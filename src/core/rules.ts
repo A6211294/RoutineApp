@@ -30,7 +30,7 @@ export function validate(items: Item[], d: Draft, s: Settings): string | null {
   if (!isDateStr(d.date)) return '日期格式不正確。';
   if (!Number.isInteger(d.startMin) || !Number.isInteger(d.durationMin)) return '時間格式不正確。';
   if (d.durationMin < MIN_DURATION) return '每個項目最少 1 小時。';
-  if (d.durationMin > MAX_DURATION) return '每個項目最多 2 小時。';
+  if (d.durationMin > MAX_DURATION) return `每個項目最多 ${MAX_DURATION / 60} 小時。`;
   const from = startOfEvening(d.date, s);
   if (d.startMin < from) return `開始時間要在下班時間 ${fmtTime(from)} 之後。`;
   if (d.startMin + d.durationMin > s.bedMin) return `結束時間不能超過 ${fmtTime(s.bedMin)}。`;
@@ -56,7 +56,7 @@ export function findFreeSlot(
   return null;
 }
 
-/** 超過 2 小時的需求拆成多個 1 到 2 小時的連續項目 */
+/** 超過上限的需求拆成多個連續項目，每段都在允許的長度內 */
 export function splitDuration(total: number): number[] {
   let rest = Math.max(MIN_DURATION, Math.round(total / STEP) * STEP);
   const out: number[] = [];

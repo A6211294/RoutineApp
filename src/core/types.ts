@@ -51,7 +51,7 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 
 export const MIN_DURATION = 60;
-export const MAX_DURATION = 120;
+export const MAX_DURATION = 300;
 export const STEP = 30;
 export const LEARNING_DAYS = 30;
 export const PLAN_HORIZON = 21;

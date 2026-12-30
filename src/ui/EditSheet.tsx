@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { moveItem } from '../core/assistant';
 import { guessCategory, validate } from '../core/rules';
 import { fmtTime, startOfEvening } from '../core/time';
-import { CATEGORIES, MIN_DURATION, STEP, type Category, type Item, type Settings } from '../core/types';
+import { CATEGORIES, MAX_DURATION, MIN_DURATION, STEP, type Category, type Item, type Settings } from '../core/types';
 import { catVar } from './category';
 
 export type Editing = { kind: 'new'; date: string; startMin: number } | { kind: 'edit'; item: Item };
@@ -37,6 +37,10 @@ export function EditSheet({ editing, items, settings, today, now, onClose, onSav
   const starts: number[] = [];
   for (let m = Math.ceil(evening / STEP) * STEP; m + MIN_DURATION <= settings.bedMin; m += STEP) starts.push(m);
   if (!starts.includes(startMin)) starts.unshift(startMin);
+
+  const lengths: number[] = [];
+  for (let m = MIN_DURATION; m <= MAX_DURATION; m += STEP) lengths.push(m);
+  if (!lengths.includes(durationMin)) lengths.unshift(durationMin);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -95,15 +99,14 @@ export function EditSheet({ editing, items, settings, today, now, onClose, onSav
           </label>
         </div>
 
-        <fieldset className="field">
-          <legend>長度</legend>
-          <div className="seg">
-            {[60, 90, 120].map((m) => (
-              <button type="button" key={m} className={durationMin === m ? 'on' : ''} aria-pressed={durationMin === m}
-                onClick={() => { setDuration(m); setError(null); }}>{m / 60} 小時</button>
+        <label className="field">
+          <span>長度</span>
+          <select value={durationMin} onChange={(e) => { setDuration(Number(e.target.value)); setError(null); }}>
+            {lengths.map((m) => (
+              <option key={m} value={m} disabled={startMin + m > settings.bedMin}>{m / 60} 小時（到 {fmtTime(startMin + m)}）</option>
             ))}
-          </div>
-        </fieldset>
+          </select>
+        </label>
 
         <label className="switch">
           <span>開始前 {settings.reminderLead === 60 ? '1 小時' : `${settings.reminderLead} 分鐘`}提醒</span>

@@ -25,7 +25,7 @@ test('手動新增、編輯、完成、刪除與復原', async ({ page }) => {
   await page.getByRole('button', { name: '在 19:00 新增行程' }).click();
   await page.getByLabel('要做什麼').fill('跑步');
   await expect(page.getByRole('button', { name: '運動' })).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: '1.5 小時' }).click();
+  await page.getByLabel('長度').selectOption('90');
   await page.getByRole('button', { name: '儲存' }).click();
   await expect(page.getByText('19:00 到 20:30')).toBeVisible();
 
@@ -36,7 +36,7 @@ test('手動新增、編輯、完成、刪除與復原', async ({ page }) => {
   await page.getByRole('button', { name: '儲存' }).click();
   await expect(page.getByRole('alert')).toContainText('重疊');
   await page.getByRole('combobox', { name: /^開始/ }).selectOption('1230');
-  await page.getByRole('button', { name: '2 小時', exact: true }).click();
+  await page.getByLabel('長度').selectOption('120');
   await page.getByRole('button', { name: '儲存' }).click();
   await expect(page.getByText('20:30 到 22:30')).toBeVisible();
   await noOverflow(page);
@@ -196,4 +196,20 @@ test('說話時即時顯示文字，沒聽到時可以再試', async ({ page }) 
   await expect(page.getByText('今天晚上九點瑜伽')).toBeVisible();
   await page.getByRole('button', { name: '停止聆聽' }).click();
   await expect(page.getByText(/已安排 今天.*21:00 到 22:00 瑜伽/)).toBeVisible();
+});
+
+test('長度可以選 1 到 5 小時，超過就寢時間的不能選', async ({ page }) => {
+  await open(page, '2027-01-04T17:00:00+08:00');
+  await page.getByRole('button', { name: '新增行程' }).first().click();
+  await page.getByLabel('要做什麼').fill('看展');
+  await page.getByRole('combobox', { name: /^開始/ }).selectOption('1140');
+  const length = page.getByLabel('長度');
+  await expect(length.locator('option')).toHaveCount(9);
+  await length.selectOption('300');
+  await page.getByRole('button', { name: '儲存' }).click();
+  await expect(page.getByText('19:00 到 24:00')).toBeVisible();
+  await page.getByRole('button', { name: '新增行程' }).first().click();
+  await page.getByRole('combobox', { name: /^開始/ }).selectOption('1260');
+  await expect(length.locator('option[value="180"]')).toBeEnabled();
+  await expect(length.locator('option[value="210"]')).toBeDisabled();
 });

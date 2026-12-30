@@ -55,8 +55,9 @@ describe('執行動作', () => {
     expect(out.undo[0]).toMatchObject({ id: out.changes[0].id, deleted: true });
   });
   it('太長會拆段,太短補成 1 小時', () => {
-    const long = run([], p('明天七點讀書三小時'));
-    expect(long.changes.map((c) => [c.startMin, c.durationMin])).toEqual([[1140, 120], [1260, 60]]);
+    expect(run([], p('明天七點讀書三小時')).changes.map((c) => c.durationMin)).toEqual([180]);
+    const long = run([], p('明天晚上六點讀書六小時'));
+    expect(long.changes.map((c) => [c.startMin, c.durationMin])).toEqual([[1080, 300], [1380, 60]]);
     expect(long.lines.join()).toMatch('拆成 2 段');
     expect(run([], p('明天七點讀書30分鐘')).changes[0].durationMin).toBe(60);
   });
@@ -65,7 +66,7 @@ describe('執行動作', () => {
     const out = run(busy, p('明天七點讀書'));
     expect(out.changes).toEqual([]);
     expect(out.lines[0]).toMatch(/重疊.*18:00/);
-    expect(run([], p('明天十點讀書三小時')).changes).toEqual([]);
+    expect(run([], p('明天七點讀書六小時')).changes).toEqual([]);
   });
   it('沒說時間就找空檔,已過的時間不排', () => {
     expect(run([item({ startMin: 1080 })], p('今天跑步')).changes[0].startMin).toBe(1140);

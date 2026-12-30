@@ -1,7 +1,7 @@
 import { learnHabits } from './planner';
 import { dayItems, findFreeSlot, guessCategory, splitDuration, validate } from './rules';
 import { fmtDate, fmtTime, isDateStr, parseTime } from './time';
-import { CATEGORIES, MIN_DURATION, type Category, type Item, type Settings } from './types';
+import { CATEGORIES, MAX_DURATION, MIN_DURATION, type Category, type Item, type Settings } from './types';
 
 /** 助理（Gemini 或內建規則）輸出的動作。時間一律是 HH:MM 字串 */
 export interface Action {
@@ -101,7 +101,7 @@ export function applyActions(
       const asked = Number.isFinite(a.durationMin) ? Number(a.durationMin) : undefined;
       const parts = splitDuration(asked ?? habit?.durationMin ?? MIN_DURATION);
       if (asked !== undefined && asked < MIN_DURATION) lines.push('每個項目最少 1 小時，已改成 1 小時。');
-      if (parts.length > 1) lines.push(`每個項目最多 2 小時，已把「${title}」拆成 ${parts.length} 段。`);
+      if (parts.length > 1) lines.push(`每個項目最多 ${MAX_DURATION / 60} 小時，已把「${title}」拆成 ${parts.length} 段。`);
 
       const notBefore = date === today ? nowMin : 0;
       let start = parseTime(a.start);
