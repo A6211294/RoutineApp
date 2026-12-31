@@ -198,7 +198,7 @@ test('說話時即時顯示文字，沒聽到時可以再試', async ({ page }) 
   await expect(page.getByText(/已安排 今天.*21:00 到 22:00 瑜伽/)).toBeVisible();
 });
 
-test('長度可以選 1 到 5 小時，超過就寢時間的不能選', async ({ page }) => {
+test('長度可以選 1 到 5 小時，超過就寢時間的不顯示', async ({ page }) => {
   await open(page, '2027-01-04T17:00:00+08:00');
   await page.getByRole('button', { name: '新增行程' }).first().click();
   await page.getByLabel('要做什麼').fill('看展');
@@ -210,8 +210,12 @@ test('長度可以選 1 到 5 小時，超過就寢時間的不能選', async ({
   await expect(page.getByText('19:00 到 24:00')).toBeVisible();
   await page.getByRole('button', { name: '新增行程' }).first().click();
   await page.getByRole('combobox', { name: /^開始/ }).selectOption('1260');
-  await expect(length.locator('option[value="180"]')).toBeEnabled();
-  await expect(length.locator('option[value="210"]')).toBeDisabled();
+  await expect(length.locator('option')).toHaveText(['1 小時（到 22:00）', '1.5 小時（到 22:30）', '2 小時（到 23:00）', '2.5 小時（到 23:30）', '3 小時（到 24:00）']);
+  // 改晚開始時，選好的長度會縮短到放得下
+  await length.selectOption('180');
+  await page.getByRole('combobox', { name: /^開始/ }).selectOption('1380');
+  await expect(length.locator('option')).toHaveText(['1 小時（到 24:00）']);
+  await expect(length).toHaveValue('60');
 });
 
 test('平日學習時段自動保留，填寫內容後完成', async ({ page }) => {

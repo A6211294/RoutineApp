@@ -24,7 +24,7 @@ export function EditSheet({ editing, items, settings, today, now, onClose, onSav
   const [category, setCategory] = useState<Category | null>(item?.category ?? (editing as { category?: Category }).category ?? null);
   const [date, setDate] = useState(item?.date ?? (editing as { date: string }).date);
   const [startMin, setStart] = useState(item?.startMin ?? (editing as { startMin: number }).startMin);
-  const [durationMin, setDuration] = useState(item?.durationMin ?? MIN_DURATION);
+  const [chosen, setDuration] = useState(item?.durationMin ?? MIN_DURATION);
   const [remind, setRemind] = useState(item?.remind ?? true);
   const [error, setError] = useState<string | null>(null);
   const titleRef = useRef<HTMLInputElement>(null);
@@ -41,7 +41,10 @@ export function EditSheet({ editing, items, settings, today, now, onClose, onSav
   if (!starts.includes(startMin)) starts.unshift(startMin);
 
   const lengths: number[] = [];
-  for (let m = MIN_DURATION; m <= MAX_DURATION; m += STEP) lengths.push(m);
+  // 只列出就寢前能結束的長度
+  for (let m = MIN_DURATION; m <= MAX_DURATION && (m === MIN_DURATION || startMin + m <= settings.bedMin); m += STEP) lengths.push(m);
+  // 開始時間改晚後，原本選的長度放不下就縮短到最長可選的
+  const durationMin = Math.min(chosen, lengths[lengths.length - 1]);
   if (!lengths.includes(durationMin)) lengths.unshift(durationMin);
 
   const submit = (e: React.FormEvent) => {
@@ -105,7 +108,7 @@ export function EditSheet({ editing, items, settings, today, now, onClose, onSav
           <span>長度</span>
           <select value={durationMin} onChange={(e) => { setDuration(Number(e.target.value)); setError(null); }}>
             {lengths.map((m) => (
-              <option key={m} value={m} disabled={startMin + m > settings.bedMin}>{m / 60} 小時（到 {fmtTime(startMin + m)}）</option>
+              <option key={m} value={m}>{m / 60} 小時（到 {fmtTime(startMin + m)}）</option>
             ))}
           </select>
         </label>
