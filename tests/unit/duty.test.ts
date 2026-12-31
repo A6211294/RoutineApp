@@ -102,7 +102,7 @@ describe('異常清單', () => {
     const p = phone();
     p.store.save([item({ id: 'k' })]);
     p.set(T, '19:30');
-    p.store.save([{ ...p.store.state.items[0], deleted: true }]);
+    p.store.save([{ ...p.store.state.items.find((i) => !i.needsTitle)!, deleted: true }]);
     p.go(T, '20:00');
     expect(p.missed()).toEqual([T]);
   });

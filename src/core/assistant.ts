@@ -120,21 +120,21 @@ export function applyActions(
       for (const durationMin of parts) {
         const at =
           cursor ??
-          findFreeSlot([...work, ...batch], date, durationMin, settings, { notBefore, prefer: habit?.startMin });
+          findFreeSlot([...work, ...batch], date, durationMin, settings, { notBefore, prefer: habit?.startMin, category });
         if (at === null) {
           error = `${fmtDate(date, today)}下班後已經沒有足夠的空檔。`;
           break;
         }
-        const draft = { date, startMin: at, durationMin, title };
+        const draft = { date, startMin: at, durationMin, title, category };
         error = validate([...work, ...batch], draft, settings);
         if (error) break;
         batch.push({
-          ...draft, id: newId(), category, source: 'ai', status: 'planned', remind: true, updatedAt: now.getTime(),
+          ...draft, id: newId(), source: 'ai', status: 'planned', remind: true, updatedAt: now.getTime(),
         });
         if (start !== null) cursor = at + durationMin;
       }
       if (error) {
-        const free = start === null ? null : findFreeSlot(work, date, parts[0], settings, { notBefore });
+        const free = start === null ? null : findFreeSlot(work, date, parts[0], settings, { notBefore, category });
         fail(`沒有新增「${title}」：${error}${free !== null ? `${fmtTime(free)} 有空，要改排那時嗎?` : ''}`);
         continue;
       }
@@ -180,7 +180,7 @@ export function applyActions(
     }
     // 換日期時連同取代原本的自動建議，避免原日期又被補上
     const title = a.id && a.title?.trim() ? a.title.trim().slice(0, 60) : target.title;
-    const draft = { id: target.id, date, startMin, durationMin, title };
+    const draft = { id: target.id, date, startMin, durationMin, title, category: target.category };
     const error = validate(work, draft, settings);
     if (error) {
       fail(`沒有更改「${target.title}」：${error}`);

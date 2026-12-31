@@ -116,7 +116,7 @@ describe('連續使用三個月', () => {
       now = at(addDays('2027-01-04', n), '08:00');
       store.replan();
     }
-    const live = store.state.items.filter((i) => !i.deleted).sort((a, b) => a.date.localeCompare(b.date) || a.startMin - b.startMin);
+    const live = store.state.items.filter((i) => !i.deleted && !i.needsTitle).sort((a, b) => a.date.localeCompare(b.date) || a.startMin - b.startMin);
     expect(live.filter((i) => i.date >= '2027-03-29' && i.date <= '2027-04-04').map((i) => i.title)).toEqual(['跑步', '讀書', '跑步', '跑步', '看電影']);
     for (let i = 1; i < live.length; i++) {
       if (live[i].date === live[i - 1].date) expect(live[i].startMin).toBeGreaterThanOrEqual(live[i - 1].startMin + live[i - 1].durationMin);

@@ -1,6 +1,7 @@
 import { getPhase } from '../core/analysis';
 import { DUTY_FROM, DUTY_LABEL, DUTY_TO, dutyApplies, dutyFilled } from '../core/duty';
 import { dayItems, findFreeSlot } from '../core/rules';
+import { isPlaceholder, studyFilled, studySlot } from '../core/study';
 import { addDays, diffDays, fmtTime, parseDate, startOfEvening, WEEKDAYS, weekdayOf } from '../core/time';
 import { LEARNING_DAYS, MIN_DURATION, STEP, type Item, type Settings } from '../core/types';
 import type { NotifyState } from '../services/notify';
@@ -38,6 +39,10 @@ export function DayView({ items, settings, date, today, now, missed, notify, onA
   const past = date < today;
 
   const dutyOpen = date === today && nowMin >= DUTY_FROM && nowMin < DUTY_TO && dutyApplies(date, settings) && !dutyFilled(items, date);
+
+  const slot = past ? null : studySlot(date, settings);
+  const unfilled = list.find((i) => isPlaceholder(i) && (date !== today || i.startMin + i.durationMin > nowMin));
+  const studyMissing = slot && !studyFilled(items, date, slot) && (date !== today || nowMin + MIN_DURATION <= slot.to) ? slot : null;
 
   const openNew = (at?: number) => {
     const notBefore = date === today ? nowMin : 0;
@@ -82,6 +87,18 @@ export function DayView({ items, settings, date, today, now, missed, notify, onA
         <button className="notice" onClick={() => openNew(Math.max(evening, DUTY_FROM))}>
           <Icon name="bell" size={18} />
           <span>{DUTY_LABEL} 還沒有行程，點這裡安排。20:00 前沒設定會列入異常清單。</span>
+        </button>
+      )}
+      {unfilled && (
+        <button className="notice" onClick={() => onEdit({ kind: 'edit', item: unfilled })}>
+          <Icon name="bell" size={18} />
+          <span>{fmtTime(unfilled.startMin)} 到 {fmtTime(unfilled.startMin + unfilled.durationMin)} 是學習時段，點這裡填寫要學什麼。</span>
+        </button>
+      )}
+      {studyMissing && (
+        <button className="notice" onClick={() => onEdit({ kind: 'new', date, startMin: Math.max(studyMissing.from, date === today ? Math.ceil(nowMin / STEP) * STEP : 0), category: '學習' })}>
+          <Icon name="bell" size={18} />
+          <span>{fmtTime(studyMissing.from)} 到 {fmtTime(studyMissing.to)} 還沒有學習項目，點這裡新增。</span>
         </button>
       )}
       {missed && <p className="missed">這天 {DUTY_LABEL} 沒有在截止前設定行程，已列入異常清單。</p>}

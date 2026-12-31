@@ -61,6 +61,8 @@ npm run test:cloud   # Firestore 同步與安全規則，需要 firebase-tools �
 | 滿 30 天後自動規劃未來 21 天 | `src/core/planner.ts` |
 | 行程開始前 1 小時提醒 | `src/core/reminders.ts` |
 | 19:00 到 20:00 時段本身必須有行程；沒有就每 10 分鐘提示，到 20:00 仍沒有就列入異常清單 | `src/core/duty.ts` |
+| 週三 21:00 到 24:00、其餘平日 22:00 到 24:00 必須有一項「學習」，自動排入、內容由使用者填寫 | `src/core/study.ts` |
+| 「學習」行程每 50 分鐘響鈴休息、10 分鐘後響鈴回到學習 | `src/core/study.ts`、`android/app/src/main/java/com/routine/afterwork/StudyAlarms.java` |
 | 助理的中文解析、Gemini | `src/core/parser.ts`、`src/services/gemini.ts` |
 | 語音輸入（預設）：App 錄音後由 Gemini 轉文字 | `src/services/voice.ts`、`android/app/src/main/java/com/routine/afterwork/VoiceRecorder.java`、`SpeechGate.java` |
 | 語音輸入（沒有金鑰或選手機內建時）：自動接續、換辨識服務、系統視窗備援 | 同目錄的 `VoiceSession.java` |

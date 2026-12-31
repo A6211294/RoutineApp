@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { moveItem } from '../core/assistant';
 import { guessCategory, validate } from '../core/rules';
+import { isStudySlotItem } from '../core/study';
 import { fmtTime, startOfEvening } from '../core/time';
 import { CATEGORIES, MAX_DURATION, MIN_DURATION, STEP, type Category, type Item, type Settings } from '../core/types';
 import { catVar } from './category';
 
-export type Editing = { kind: 'new'; date: string; startMin: number } | { kind: 'edit'; item: Item };
+export type Editing = { kind: 'new'; date: string; startMin: number; category?: Category } | { kind: 'edit'; item: Item };
 
 interface Props {
   editing: Editing;
@@ -19,18 +20,19 @@ interface Props {
 
 export function EditSheet({ editing, items, settings, today, now, onClose, onSave }: Props) {
   const item = editing.kind === 'edit' ? editing.item : null;
-  const [title, setTitle] = useState(item?.title ?? '');
-  const [category, setCategory] = useState<Category | null>(item?.category ?? null);
+  const [title, setTitle] = useState(item && !item.needsTitle ? item.title : '');
+  const [category, setCategory] = useState<Category | null>(item?.category ?? (editing as { category?: Category }).category ?? null);
   const [date, setDate] = useState(item?.date ?? (editing as { date: string }).date);
   const [startMin, setStart] = useState(item?.startMin ?? (editing as { startMin: number }).startMin);
   const [durationMin, setDuration] = useState(item?.durationMin ?? MIN_DURATION);
   const [remind, setRemind] = useState(item?.remind ?? true);
   const [error, setError] = useState<string | null>(null);
   const titleRef = useRef<HTMLInputElement>(null);
+  const locked = !!item && isStudySlotItem(item);
   const cat = category ?? guessCategory(title);
 
   useEffect(() => {
-    if (!item) titleRef.current?.focus();
+    if (!item || item.needsTitle) titleRef.current?.focus();
   }, [item]);
 
   const evening = date ? startOfEvening(date, settings) : settings.offWorkWeekday;
@@ -44,7 +46,7 @@ export function EditSheet({ editing, items, settings, today, now, onClose, onSav
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    const draft = { id: item?.id, date, startMin, durationMin, title: title.trim() };
+    const draft = { id: item?.id, date, startMin, durationMin, title: title.trim(), category: cat };
     const nowMin = now.getHours() * 60 + now.getMinutes();
     const moved = !item || item.date !== date || item.startMin !== startMin;
     const err =
@@ -58,7 +60,7 @@ export function EditSheet({ editing, items, settings, today, now, onClose, onSav
       onSave(moveItem({ ...item, remind }, draft, cat), '已更新行程');
     } else {
       onSave(
-        [{ ...draft, id: crypto.randomUUID(), category: cat, source: 'manual', status: 'planned', remind, updatedAt: 0 }],
+        [{ ...draft, id: crypto.randomUUID(), source: 'manual', status: 'planned', remind, updatedAt: 0 }],
         `已新增 ${fmtTime(startMin)} ${draft.title}`,
       );
     }
@@ -71,15 +73,15 @@ export function EditSheet({ editing, items, settings, today, now, onClose, onSav
         <h2>{item ? '編輯行程' : '新增行程'}</h2>
         <label className="field">
           <span>要做什麼</span>
-          <input ref={titleRef} value={title} maxLength={60} placeholder="例如：跑步" enterKeyHint="done"
+          <input ref={titleRef} value={title} maxLength={60} placeholder={cat === '學習' ? '例如：英文單字' : '例如：跑步'} enterKeyHint="done"
             onChange={(e) => { setTitle(e.target.value); setError(null); }} />
         </label>
 
         <fieldset className="field">
-          <legend>分類</legend>
+          <legend>分類{locked && '（學習時段固定為「學習」）'}</legend>
           <div className="chips">
             {CATEGORIES.map((c) => (
-              <button type="button" key={c} className={cat === c ? 'on' : ''} aria-pressed={cat === c} onClick={() => setCategory(c)}>
+              <button type="button" key={c} className={cat === c ? 'on' : ''} aria-pressed={cat === c} disabled={locked && c !== '學習'} onClick={() => setCategory(c)}>
                 <i style={{ background: catVar(c) }} />{c}
               </button>
             ))}

@@ -9,11 +9,11 @@ test.beforeEach(({ page }) => {
 });
 test.afterEach(() => expect(errors).toEqual([]));
 
-async function open(page: Page, now: string, items: unknown[] = []) {
+async function open(page: Page, now: string, items: unknown[] = [], studySlots = false) {
   await page.clock.install({ time: new Date(now) });
   await page.addInitScript(([s]) => {
     if (!localStorage.getItem('routine.state.v1')) localStorage.setItem('routine.state.v1', s);
-  }, [JSON.stringify({ items, settings: { ...DEFAULT_SETTINGS, voiceReply: false } })]);
+  }, [JSON.stringify({ items, settings: { ...DEFAULT_SETTINGS, voiceReply: false, studySlots } })]);
   await page.goto('/');
 }
 const tab = (page: Page, name: string) => page.getByRole('navigation').getByRole('button', { name }).click();
@@ -212,4 +212,39 @@ test('長度可以選 1 到 5 小時，超過就寢時間的不能選', async ({
   await page.getByRole('combobox', { name: /^開始/ }).selectOption('1260');
   await expect(length.locator('option[value="180"]')).toBeEnabled();
   await expect(length.locator('option[value="210"]')).toBeDisabled();
+});
+
+test('平日學習時段自動保留，填寫內容後完成', async ({ page }) => {
+  await open(page, '2027-01-06T17:00:00+08:00', [], true);
+  await expect(page.getByText('21:00 到 24:00 是學習時段')).toBeVisible();
+  // 其他分類不能排進來
+  await page.getByRole('button', { name: '新增行程', exact: true }).click();
+  await page.getByLabel('要做什麼').fill('看電影');
+  await page.getByRole('combobox', { name: /^開始/ }).selectOption('1320');
+  await page.getByRole('button', { name: '儲存' }).click();
+  await expect(page.getByRole('alert')).toContainText('保留給學習');
+  await page.getByRole('button', { name: '取消' }).click();
+
+  await page.getByText('21:00 到 24:00 是學習時段').click();
+  await expect(page.getByLabel('要做什麼')).toHaveValue('');
+  await expect(page.getByRole('button', { name: '運動' })).toBeDisabled();
+  await page.getByRole('button', { name: '儲存' }).click();
+  await expect(page.getByRole('alert')).toContainText('請填寫');
+  await page.getByLabel('要做什麼').fill('Excel');
+  await page.getByRole('button', { name: '儲存' }).click();
+  await expect(page.getByText('Excel', { exact: true })).toBeVisible();
+  await expect(page.getByText('是學習時段')).toBeHidden();
+  await noOverflow(page);
+
+  await page.reload();
+  await page.getByText('Excel', { exact: true }).click();
+  await page.getByRole('button', { name: '刪除' }).click();
+  await expect(page.getByText('21:00 到 24:00 還沒有學習項目')).toBeVisible();
+  await page.getByRole('button', { name: '1 月 7 日' }).click();
+  await expect(page.getByText('22:00 到 24:00 是學習時段')).toBeVisible();
+  await page.getByRole('button', { name: '1 月 9 日' }).click();
+  await expect(page.getByText('學習')).toBeHidden();
+  await tab(page, '設定');
+  await expect(page.getByText('平日晚上必須有一項學習')).toBeVisible();
+  await noOverflow(page);
 });

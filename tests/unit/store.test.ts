@@ -1,12 +1,16 @@
+import type { Item } from '../../src/core/types';
 import { describe, expect, it } from 'vitest';
 import { Store, supersedes } from '../../src/core/store';
 import { at, item, memKV, month } from './helpers';
+
+/** 排除自動保留的學習時段 */
+const own = (items: Item[]) => items.filter((i) => !i.needsTitle);
 
 describe('儲存與合併', () => {
   it('重新開啟後資料還在,內容損毀時不會當掉', () => {
     const kv = memKV();
     new Store(kv).save([item()]);
-    expect(new Store(kv).state.items.length).toBe(1);
+    expect(own(new Store(kv).state.items).length).toBe(1);
     kv.setItem('routine.state.v1', '{壞掉');
     expect(new Store(kv).state.items).toEqual([]);
   });
@@ -34,7 +38,7 @@ describe('儲存與合併', () => {
     s.save([item({ id: 'x', title: '新' })]);
     s.applyRemote([item({ id: 'x', title: '舊', updatedAt: 1 }), item({ id: 'y' })]);
     expect(s.state.items.find((i) => i.id === 'x')!.title).toBe('新');
-    expect(s.state.items.length).toBe(2);
-    expect(s.localAhead([]).length).toBe(2);
+    expect(own(s.state.items).length).toBe(2);
+    expect(own(s.localAhead([])).length).toBe(2);
   });
 });

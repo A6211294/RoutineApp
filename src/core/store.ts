@@ -1,5 +1,6 @@
 import { dutyApplies, dutyMet, DUTY_TO, isActive, mergeDuty, type DutyLog } from './duty';
 import { planChanges } from './planner';
+import { isStudySlotItem, STUDY_TITLE, studyChanges } from './study';
 import { addDays, toDateStr } from './time';
 import { DEFAULT_SETTINGS, type Item, type Settings } from './types';
 
@@ -25,6 +26,12 @@ export function supersedes(a: Item, b: Item | undefined): boolean {
   const ta = isUserTouched(a);
   if (ta !== isUserTouched(b)) return ta;
   return a.updatedAt > b.updatedAt;
+}
+
+/** 學習時段的行程必須是「學習」；填了內容就不再是待填寫 */
+function settle(i: Item): Item {
+  const filled = i.needsTitle && i.title.trim() !== STUDY_TITLE ? { ...i, needsTitle: false } : i;
+  return isStudySlotItem(filled) ? { ...filled, category: '學習' } : filled;
 }
 
 export interface LocalChange {
@@ -82,7 +89,8 @@ export class Store {
     this.checkDuty();
     const now = this.clock().getTime();
     const before = new Map(this.state.items.map((i) => [i.id, i]));
-    const stamped = changes.map((c): Item => {
+    const stamped = changes.map((raw): Item => {
+      const c = settle(raw);
       const old = before.get(c.id);
       const stays =
         old && isActive(old) && old.date === c.date && old.startMin === c.startMin && old.durationMin === c.durationMin;
@@ -103,10 +111,14 @@ export class Store {
     this.replan();
   }
 
-  /** 第二個月起自動規劃;沒有變更時不做事 */
+  /** 先排學習時段，再做第二個月起的自動規劃;沒有變更時不做事 */
   replan() {
     this.checkDuty();
-    const changes = planChanges(this.state.items, this.state.settings, this.clock(), this.today());
+    this.applyPlan(studyChanges(this.state.items, this.state.settings, this.clock(), this.today()));
+    this.applyPlan(planChanges(this.state.items, this.state.settings, this.clock(), this.today()));
+  }
+
+  private applyPlan(changes: Item[]) {
     if (!changes.length) return;
     this.commit({ ...this.state, items: this.merge(changes) });
     this.onLocalChange?.({ items: changes });

@@ -12,6 +12,7 @@ interface Props {
   onLocal: (p: Partial<LocalConfig>) => void;
   notify: NotifyState;
   onAskNotify: () => void;
+  onTestAlarm: () => Promise<void>;
   cloud: RefObject<Cloud | null>;
   cloudStatus: CloudStatus;
   toast: (t: string) => void;
@@ -30,7 +31,7 @@ function TimeSelect({ label, value, options, onChange }: { label: string; value:
   );
 }
 
-export function SettingsView({ settings: s, onSettings, local, onLocal, notify, onAskNotify, cloud, cloudStatus, toast }: Props) {
+export function SettingsView({ settings: s, onSettings, local, onLocal, notify, onAskNotify, onTestAlarm, cloud, cloudStatus, toast }: Props) {
   // 至少留 2 小時給下班後
   const latestOff = s.bedMin - 120;
   return (
@@ -54,6 +55,20 @@ export function SettingsView({ settings: s, onSettings, local, onLocal, notify, 
           <span>每日檢查 19:00 到 20:00 有沒有行程</span>
           <input type="checkbox" checked={s.dutyCheck} onChange={(e) => onSettings({ dutyCheck: e.target.checked })} />
         </label>
+        <label className="switch line">
+          <span>平日晚上必須有一項學習（週三 21:00 起，其餘 22:00 起）</span>
+          <input type="checkbox" checked={s.studySlots} onChange={(e) => onSettings({ studySlots: e.target.checked })} />
+        </label>
+        <label className="switch line">
+          <span>學習時每 50 分鐘響鈴休息，10 分鐘後響鈴回到學習</span>
+          <input type="checkbox" checked={s.studyAlarm} onChange={(e) => onSettings({ studyAlarm: e.target.checked })} />
+        </label>
+        {s.studyAlarm && (notify === 'granted' || notify === 'inexact') && (
+          <div className="line">
+            <span>休息鬧鐘使用手機的鬧鐘音量</span>
+            <button className="ghost" onClick={() => void onTestAlarm().then(() => toast('5 秒後會響鈴，按「知道了」停止'))}>測試</button>
+          </div>
+        )}
         <label className="line">
           <span>提前多久提醒</span>
           <select value={s.reminderLead} onChange={(e) => onSettings({ reminderLead: Number(e.target.value) })}>

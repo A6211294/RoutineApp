@@ -2,8 +2,10 @@ import { App as CapApp } from '@capacitor/app';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { missedDays } from '../core/duty';
 import { buildDutyReminders, buildReminders, clearableDutyIds } from '../core/reminders';
+import { buildStudyAlarms } from '../core/study';
 import { Store } from '../core/store';
 import type { Item } from '../core/types';
+import { syncStudyAlarms, testStudyAlarm } from '../services/alarm';
 import { connectCloud, describeError, parseFirebaseConfig, type Cloud, type CloudStatus } from '../services/cloud';
 import { loadLocal, saveLocal, type LocalConfig } from '../services/local';
 import { isNative, notifyState, onReminderTap, requestNotify, syncReminders, type NotifyState } from '../services/notify';
@@ -79,6 +81,7 @@ export function App() {
       [...buildReminders(state.items, state.settings, now, today), ...buildDutyReminders(state.items, state.settings, now, today)],
       clearableDutyIds(state.items, state.settings, today),
     );
+    void syncStudyAlarms(buildStudyAlarms(state.items, state.settings, now, today));
   }, [state, today, notify]);
 
   useEffect(() => {
@@ -166,6 +169,7 @@ export function App() {
         )}
         {tab === 'settings' && (
           <SettingsView settings={state.settings} onSettings={(p) => store.saveSettings(p)} local={local} onLocal={setLocal}
+            onTestAlarm={() => testStudyAlarm(buildStudyAlarms(state.items, state.settings, store.now(), today))}
             notify={notify} onAskNotify={askNotify} cloud={cloud} cloudStatus={cloudStatus} toast={(text) => setToast({ text })} />
         )}
       </main>

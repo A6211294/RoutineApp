@@ -31,7 +31,7 @@ describe('Firestore 同步', () => {
 
     const b = await phone();
     await b.cloud.signIn(email, 'secret1');
-    await until(() => b.store.state.items.length === 1);
+    await until(() => b.store.state.items.filter((i) => !i.needsTitle).length === 1);
     await until(() => b.status().kind === 'synced');
 
     b.store.save([item({ id: 'two', startMin: 1260, title: '讀書' })]);
@@ -78,7 +78,7 @@ describe('Firestore 同步', () => {
     await until(() => a.status().kind === 'synced');
     const b = await phone();
     await b.cloud.signIn(email, 'secret1');
-    await until(() => b.store.state.items.length === 900);
+    await until(() => b.store.state.items.filter((i) => !i.needsTitle).length === 900);
   });
 
   it('密碼錯誤有清楚訊息;別人讀寫不到我的資料', async () => {

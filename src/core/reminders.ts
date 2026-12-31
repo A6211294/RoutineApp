@@ -43,7 +43,7 @@ export function buildReminders(items: Item[], s: Settings, now: Date, today: str
       date: i.date,
       at,
       title: `${fmtTime(i.startMin)} ${i.title}`,
-      body: `${lead === 60 ? '1 小時' : `${lead} 分鐘`}後開始，預計到 ${fmtTime(i.startMin + i.durationMin)}。`,
+      body: `${lead === 60 ? '1 小時' : `${lead} 分鐘`}後開始，預計到 ${fmtTime(i.startMin + i.durationMin)}。${i.needsTitle ? '還沒填要學什麼，點開填寫。' : ''}`,
     });
   }
   return out.sort((a, b) => a.at.getTime() - b.at.getTime());

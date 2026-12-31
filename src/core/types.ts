@@ -25,6 +25,8 @@ export interface Item {
   autoTitle?: string;
   /** 由系統汰換（不是使用者刪的）,之後可以再次建議 */
   systemDeleted?: boolean;
+  /** 學習時段自動排入，等使用者填內容 */
+  needsTitle?: boolean;
 }
 
 export interface Settings {
@@ -35,6 +37,10 @@ export interface Settings {
   autoPlan: boolean;
   /** 每日檢查 19:00 到 20:00 是否有行程 */
   dutyCheck: boolean;
+  /** 平日晚上的學習時段必須有一項學習 */
+  studySlots: boolean;
+  /** 學習行程每 50 分鐘響鈴休息、10 分鐘後響鈴回到學習 */
+  studyAlarm: boolean;
   voiceReply: boolean;
   updatedAt: number;
 }
@@ -46,6 +52,8 @@ export const DEFAULT_SETTINGS: Settings = {
   reminderLead: 60,
   autoPlan: true,
   dutyCheck: true,
+  studySlots: true,
+  studyAlarm: true,
   voiceReply: true,
   updatedAt: 0,
 };
