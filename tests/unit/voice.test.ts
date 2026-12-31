@@ -118,6 +118,30 @@ describe('Gemini 聽寫', () => {
     expect(await listen({}, g)).toBe('');
     expect(f).not.toHaveBeenCalled();
   });
+  it('剛開始就按停止時不當成麥克風故障', async () => {
+    const f = reply(text('x'));
+    v.record = async () => ({ audio: '', spoke: false, loudest: 0, ms: 0 });
+    expect(await listen({}, g)).toBe('');
+    v.record = async () => ({ audio: 'QUJD', spoke: false, loudest: 0, ms: 100 });
+    expect(await listen({}, g)).toBe('');
+    expect(f).not.toHaveBeenCalled();
+  });
+  it('伺服器忙線或斷線時自動再試一次,不必重說', async () => {
+    v.record = async () => ({ audio: 'QUJD', spoke: true, loudest: 3000 });
+    for (const first of [async () => new Response('{}', { status: 503 }), async () => { throw new TypeError('Failed to fetch'); }]) {
+      const f = vi.fn(async () => new Response(JSON.stringify(text('明天跑步')))).mockImplementationOnce(first);
+      vi.stubGlobal('fetch', f);
+      expect(await listen({}, g)).toBe('明天跑步');
+      expect(f).toHaveBeenCalledTimes(2);
+    }
+  });
+  it('有聲音但聽不出內容、回覆不完整時分別說明', async () => {
+    v.record = async () => ({ audio: 'QUJD', spoke: true, loudest: 3000 });
+    reply(text(''));
+    await expect(listen({}, g)).rejects.toThrow('聽不出內容');
+    reply({ candidates: [{ content: { parts: [{ text: '{"text":"明' }] } }] });
+    await expect(listen({}, g)).rejects.toThrow('回覆不完整');
+  });
   it('麥克風沒聲音、被佔用、Gemini 失敗時說明原因', async () => {
     reply({ error: { message: 'x' } }, 429);
     v.record = async () => ({ audio: 'QUJD', spoke: false, loudest: 0 });

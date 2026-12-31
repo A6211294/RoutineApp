@@ -54,7 +54,7 @@ export function buildPrompt(items: Item[], s: Settings, now: Date, today: string
 }
 
 export function parseResponse(text: string): { reply: string; actions: Action[] } {
-  const raw = JSON.parse(text) as { reply?: unknown; actions?: unknown };
+  const raw = json<{ reply?: unknown; actions?: unknown }>(text);
   const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
   const actions = (Array.isArray(raw.actions) ? raw.actions : [])
     .filter((a): a is Record<string, unknown> => !!a && TYPES.includes((a as Action).type as never))
@@ -75,6 +75,14 @@ export function parseResponse(text: string): { reply: string; actions: Action[] 
 
 export class GeminiError extends Error {}
 
+function json<T>(text: string): T {
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new GeminiError('Gemini 的回覆不完整');
+  }
+}
+
 export async function askGemini(
   key: string, model: string, system: string, message: string, history: { role: 'user' | 'model'; text: string }[],
 ): Promise<{ reply: string; actions: Action[] }> {
@@ -94,19 +102,31 @@ export async function transcribe(key: string, model: string, audio: string): Pro
     contents: [{ role: 'user', parts: [{ inlineData: { mimeType: 'audio/wav', data: audio } }] }],
     generationConfig: { responseMimeType: 'application/json', responseJsonSchema: HEARD },
   });
-  const text = (JSON.parse(out) as { text?: unknown }).text;
+  const text = json<{ text?: unknown }>(out).text;
   return typeof text === 'string' ? text.trim() : '';
 }
 
+/** 伺服器忙線或網路瞬斷時再試一次，不必重說 */
+async function request(url: string, init: () => RequestInit): Promise<Response> {
+  try {
+    const res = await fetch(url, init());
+    if (res.status < 500) return res;
+  } catch (e) {
+    if ((e as Error).name === 'TimeoutError') throw e;
+  }
+  await new Promise((r) => setTimeout(r, 800));
+  return fetch(url, init());
+}
+
 async function generate(key: string, model: string, body: object): Promise<string> {
-  const res = await fetch(
+  const res = await request(
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-    {
+    () => ({
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       signal: AbortSignal.timeout(20000),
       body: JSON.stringify(body),
-    },
+    }),
   );
   if (!res.ok) {
     const failure = await res.json().catch(() => null);

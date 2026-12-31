@@ -76,7 +76,7 @@ function monthDay(mo: number, d: number, today: string): string[] | undefined {
 }
 
 const PERIOD = '(凌晨|清晨|早上|上午|中午|下午|傍晚|晚上|晚間|半夜)?';
-const CLOCK = `${PERIOD}(?:的)?(?:${N}[點点時](?!間)(?:(半)|(\\d+(?=分)|[零〇一二兩三四五六七八九十]+(?=分)|\\d{1,2}|[二三四五]?十[一二三四五六七八九]?|零[一二三四五六七八九])分?|整)?|(\\d{1,2})[:\uFF1A](\\d{2}))`;
+const CLOCK = `${PERIOD}(?:的)?(?:${N}[點点時](?!間)鐘?(?:(半)|(\\d+(?=分)|[零〇一二兩三四五六七八九十]+(?=分)|\\d{1,2}|[二三四五]?十[一二三四五六七八九]?|零[一二三四五六七八九])分?|整)?|(\\d{1,2})[:\uFF1A](\\d{2}))`;
 
 function clock(m: (string | undefined)[], o: number, inherit?: string): number {
   const period = m[o] ?? inherit;
@@ -143,7 +143,13 @@ function parts(text: string, today: string): Parts {
 const time = (m?: number) => (m === undefined ? undefined : fmtTime(m));
 
 export function parseCommand(input: string, today: string): Action[] {
-  const text = input.trim().replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+  const text = input.trim().replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+    // 聽寫常見的語助詞、「大概」和數字旁的空格
+    .replace(/[嗯呃欸誒]+[,\uFF0C、\s]*/g, '')
+    .replace(/(^|[,\uFF0C。]\s*)(?:那個|就是說?)[,\uFF0C、\s]+/g, '$1')
+    .replace(/(?:大概|大約|差不多)(?=\s*[\d一二兩三四五六七八九十半])/g, '')
+    .replace(/(\d)\s+(?=[^\x00-\x7f])|([^\x00-\x7f])\s+(?=\d)/g, '$1$2')
+    .trim();
   if (!text) return [];
 
   if (/(有什麼|有哪些|有沒有|什麼行程|哪些行程|行程是什麼|查詢|查一下|看一下|告訴我.*行程|行程有)/.test(text)) {

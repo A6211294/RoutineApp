@@ -51,11 +51,36 @@ public class VoiceRecorderTest {
     }
 
     @Test
+    public void 收音偏小也能偵測() {
+        SpeechGate g = new SpeechGate();
+        assertEquals(1000 + 2000 + SpeechGate.END_MS, feed(g, new double[] { 8, 1000 }, new double[] { 150, 2000 }, new double[] { 9, 5000 }));
+        assertTrue(g.spoke);
+    }
+
+    @Test
+    public void 開頭無聲再遇到吵雜環境時不會誤判為說話() {
+        SpeechGate g = new SpeechGate();
+        assertEquals(100 + 1000 + 2000 + SpeechGate.END_MS,
+            feed(g, new double[] { 0, 100 }, new double[] { 400, 1000 }, new double[] { 4000, 2000 }, new double[] { 420, 60000 }));
+        g = new SpeechGate();
+        feed(g, new double[] { 0, 100 }, new double[] { 400, 60000 });
+        assertFalse(g.maybeSpoke());
+    }
+
+    @Test
+    public void 聲音不明顯時等說完再交給Gemini判斷() {
+        SpeechGate g = new SpeechGate();
+        assertEquals(11000 + SpeechGate.END_MS, feed(g, new double[] { 60, 1000 }, new double[] { 150, 10000 }, new double[] { 60, 5000 }));
+        assertFalse(g.spoke);
+        assertTrue(g.maybeSpoke());
+    }
+
+    @Test
     public void 沒人說話或麥克風沒聲音時限時結束() {
         SpeechGate g = new SpeechGate();
         assertEquals(SpeechGate.WAIT_MS, feed(g, new double[] { 0, 60000 }));
         assertFalse(g.spoke);
-        assertTrue(g.loudest < SpeechGate.DEAD_LEVEL);
+        assertEquals(0, g.loudest, 0);
     }
 
     @Test
@@ -118,6 +143,45 @@ public class VoiceRecorderTest {
         assertEquals(wav.length - 44, b.getInt(40));
         assertEquals(3000, b.getShort(44));
         assertEquals((2000 + SpeechGate.END_MS) * 32, b.getInt(40));
+    }
+
+    /** 語音辨識收音全是無聲，一般麥克風正常 */
+    @Test
+    public void 收音方式沒有聲音時換一般麥克風() {
+        Tone tone = new Tone();
+        List<Integer> used = new ArrayList<>();
+        ShadowAudioRecord.setSourceProvider(r -> {
+            used.add(r.getAudioSource());
+            return r.getAudioSource() == android.media.MediaRecorder.AudioSource.MIC ? tone : new ShadowAudioRecord.AudioRecordSource() {
+                @Override
+                public int readInShortArray(short[] a, int offset, int size, boolean blocking) {
+                    java.util.Arrays.fill(a, offset, offset + size, (short) 0);
+                    return size;
+                }
+            };
+        });
+        recorder().run();
+        assertEquals(List.of("ready", "speech", "done true 3000"), events);
+        assertTrue(used.contains(android.media.MediaRecorder.AudioSource.MIC));
+        assertEquals(2000 + SpeechGate.END_MS, (wav.length - 44) / 32);
+    }
+
+    @Test
+    public void 自己按停止時小聲也交給Gemini判斷() {
+        VoiceRecorder[] r = new VoiceRecorder[1];
+        ShadowAudioRecord.setSource(new ShadowAudioRecord.AudioRecordSource() {
+            int frames = 0;
+
+            @Override
+            public int readInShortArray(short[] a, int offset, int size, boolean blocking) {
+                java.util.Arrays.fill(a, offset, offset + size, (short) 20);
+                if (++frames == 10) r[0].stop();
+                return size;
+            }
+        });
+        r[0] = recorder();
+        r[0].run();
+        assertEquals(List.of("ready", "done true 20"), events);
     }
 
     @Test

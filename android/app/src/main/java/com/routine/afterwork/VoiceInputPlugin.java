@@ -3,9 +3,14 @@ package com.routine.afterwork;
 import android.Manifest;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.Intent;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
 import android.speech.RecognizerIntent;
 import android.util.Base64;
+import android.view.WindowManager;
 import androidx.activity.result.ActivityResult;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
@@ -25,6 +30,13 @@ public class VoiceInputPlugin extends Plugin {
     private VoiceRecorder recorder;
     /** record 結束時要回覆的呼叫；取消時也要回覆，畫面才不會一直等 */
     private PluginCall recording;
+    /** 錄音時請音樂、影片先暫停，才不會錄進去或判斷不出何時說完 */
+    private final AudioFocusRequest focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+        .setAudioAttributes(new AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ASSISTANT)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+            .build())
+        .build();
 
     /** 在 App 內聆聽。回傳 { text, error, log }，error 是 Android 的語音錯誤碼 */
     @PluginMethod
@@ -65,7 +77,7 @@ public class VoiceInputPlugin extends Plugin {
         });
     }
 
-    /** App 自己錄一句話。回傳 { audio, spoke, loudest }，audio 是 base64 的 WAV；取消時沒有 audio */
+    /** App 自己錄一句話。回傳 { audio, spoke, loudest, ms }，audio 是 base64 的 WAV；取消時沒有 audio */
     @PluginMethod
     public void record(PluginCall call) {
         if (getPermissionState("microphone") == PermissionState.GRANTED) beginRecording(call);
@@ -76,6 +88,7 @@ public class VoiceInputPlugin extends Plugin {
         getActivity().runOnUiThread(() -> {
             cancelAll();
             recording = call;
+            hold(true);
             recorder = new VoiceRecorder(new VoiceRecorder.Callback() {
                 @Override
                 public void onReady() {
@@ -93,8 +106,9 @@ public class VoiceInputPlugin extends Plugin {
                     getActivity().runOnUiThread(() -> {
                         if (recording != call) return;
                         recording = null;
+                        hold(false);
                         if (audio == null) call.reject("Microphone unavailable", "MICROPHONE");
-                        else call.resolve(new JSObject().put("audio", audio).put("spoke", spoke).put("loudest", Math.round(loudest)));
+                        else call.resolve(new JSObject().put("audio", audio).put("spoke", spoke).put("loudest", Math.round(loudest)).put("ms", (wav.length - 44) / (VoiceRecorder.RATE / 500)));
                     });
                 }
             });
@@ -105,8 +119,22 @@ public class VoiceInputPlugin extends Plugin {
     private void cancelAll() {
         if (session != null) session.cancel();
         if (recorder != null) recorder.cancel();
-        if (recording != null) recording.resolve(new JSObject());
+        if (recording == null) return;
+        recording.resolve(new JSObject());
         recording = null;
+        hold(false);
+    }
+
+    /** 錄音期間取得音訊焦點並保持螢幕開啟 */
+    private void hold(boolean on) {
+        AudioManager audio = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+        if (on) {
+            audio.requestAudioFocus(focus);
+            getActivity().getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        } else {
+            audio.abandonAudioFocusRequest(focus);
+            getActivity().getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
     }
 
     @PluginMethod

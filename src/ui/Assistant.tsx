@@ -35,8 +35,11 @@ export function Assistant({ store, local, messages, setMessages, onSave, onUndo,
   const [text, setText] = useState('');
   const [state, setState] = useState<'idle' | 'listening' | 'thinking'>('idle');
   const [ready, setReady] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
   const [heardSoFar, setHeardSoFar] = useState('');
   const alive = useRef(true);
+  /** 還沒開始收音就按了停止 */
+  const quit = useRef(false);
   const end = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -56,7 +59,7 @@ export function Assistant({ store, local, messages, setMessages, onSave, onUndo,
 
   const send = async (input: string) => {
     const msg = input.trim();
-    if (!msg || state === 'thinking') return;
+    if (!msg || state !== 'idle') return;
     setText('');
     add({ role: 'user', text: msg });
     setState('thinking');
@@ -93,21 +96,31 @@ export function Assistant({ store, local, messages, setMessages, onSave, onUndo,
   const gemini = local.geminiKey && local.voiceEngine === 'gemini' ? { key: local.geminiKey, model: local.geminiModel } : undefined;
 
   const mic = async (useDialog = false) => {
-    if (state === 'listening') return void stopListening();
+    if (state === 'listening') {
+      if (ready || heardSoFar) return void stopListening();
+      quit.current = true;
+      return void cancelListening();
+    }
+    if (state !== 'idle') return;
+    quit.current = false;
+    let transcribing = false;
     setState('listening');
     setReady(false);
+    setSpeaking(false);
     setHeardSoFar('');
     try {
       const heard = useDialog
         ? await listenDialog()
-        : await listen({ onReady: () => setReady(true), onPartial: setHeardSoFar, onTranscribing: () => alive.current && setState('thinking') }, gemini);
-      // 聆聽途中已離開這一頁，就不要再執行
-      if (!alive.current) return;
+        : await listen({ onReady: () => setReady(true), onPartial: setHeardSoFar, onSpeech: () => setSpeaking(true),
+          onTranscribing: () => { transcribing = true; setState('thinking'); } }, gemini);
+      // 聆聽途中離開這一頁或按停止，就不要再執行；已經說完的照常處理
+      if (!alive.current && !transcribing) return;
       setState('idle');
+      if (quit.current) return;
       if (heard) await send(heard);
       else add({ role: 'bot', text: '沒有聽到聲音，請再按一次麥克風。', offerDialog: !useDialog && !gemini && canUseDialog(), diagnosis: useDialog ? undefined : voiceDiagnosis() });
     } catch (e) {
-      if (!alive.current) return;
+      if (!alive.current && !transcribing) return;
       setState('idle');
       add({ role: 'bot', text: (e as Error).message, diagnosis: voiceDiagnosis() });
     }
@@ -127,7 +140,7 @@ export function Assistant({ store, local, messages, setMessages, onSave, onUndo,
         {!messages.length && (
           <div className="hint">
             <p>說出或打出想做的事，我直接幫您排進行程。</p>
-            {EXAMPLES.map((e) => <button key={e} className="example" onClick={() => void send(e)}>{e}</button>)}
+            {EXAMPLES.map((e) => <button key={e} className="example" disabled={state !== 'idle'} onClick={() => void send(e)}>{e}</button>)}
           </div>
         )}
         {messages.map((m, n) => (
@@ -154,7 +167,7 @@ export function Assistant({ store, local, messages, setMessages, onSave, onUndo,
           aria-label={state === 'listening' ? '停止聆聽' : '用語音說'}>
           <Icon name={state === 'listening' ? 'stop' : 'mic'} size={26} />
         </button>
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder={state !== 'listening' ? '或在這裡打字' : ready ? '請說話，說完會自動送出' : '準備中…'}
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder={state !== 'listening' ? '或在這裡打字' : speaking ? '聽到了，說完會自動送出' : ready ? '請說話，說完會自動送出' : '準備中…'}
           aria-label="輸入指令" enterKeyHint="send" />
         <button className="icon" aria-label="送出" disabled={!text.trim() || state !== 'idle'}><Icon name="send" /></button>
       </form>

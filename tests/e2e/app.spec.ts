@@ -198,6 +198,22 @@ test('說話時即時顯示文字，沒聽到時可以再試', async ({ page }) 
   await expect(page.getByText(/已安排 今天.*21:00 到 22:00 瑜伽/)).toBeVisible();
 });
 
+test('還沒開始收音就按停止，不會出現錯誤訊息', async ({ page }) => {
+  await page.addInitScript(() => {
+    class Fake { onend!: () => void; start() {} stop() { this.onend(); } }
+    Object.assign(window, { SpeechRecognition: Fake, webkitSpeechRecognition: Fake });
+  });
+  await open(page, '2027-01-04T17:00:00+08:00');
+  await tab(page, '助理');
+  await page.getByRole('button', { name: '用語音說' }).click();
+  await expect(page.getByPlaceholder('準備中')).toBeVisible();
+  // 聆聽時點範例不會同時送出另一個指令
+  await expect(page.getByRole('button', { name: '週六看電影兩小時' })).toBeDisabled();
+  await page.getByRole('button', { name: '停止聆聽' }).click();
+  await expect(page.getByRole('button', { name: '用語音說' })).toBeVisible();
+  await expect(page.locator('.msg')).toHaveCount(0);
+});
+
 test('長度可以選 1 到 5 小時，超過就寢時間的不顯示', async ({ page }) => {
   await open(page, '2027-01-04T17:00:00+08:00');
   await page.getByRole('button', { name: '新增行程' }).first().click();

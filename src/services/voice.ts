@@ -8,7 +8,7 @@ const DIALOG_KEY = 'routine.voice.dialog';
 
 interface VoiceInputPlugin {
   listen(o: { language: string }): Promise<{ text: string; error: number; log: string }>;
-  record(): Promise<{ audio?: string; spoke?: boolean; loudest?: number }>;
+  record(): Promise<{ audio?: string; spoke?: boolean; loudest?: number; ms?: number }>;
   dialog(o: { language: string; prompt: string }): Promise<{ text: string }>;
   stop(): Promise<void>;
   cancel(): Promise<void>;
@@ -59,8 +59,10 @@ export async function listen(hooks: ListenHooks = {}, gemini?: GeminiAccess): Pr
   return gemini ? listenGemini(hooks, mine, gemini) : listenNative(hooks, mine);
 }
 
-/** 整段錄音的最大音量低於這個值，表示麥克風沒有送出聲音 */
-const DEAD_LEVEL = 8;
+/** 整段錄音的最大音量低於這個值，表示麥克風沒有送出聲音（安靜的房間也會大於它） */
+const DEAD_LEVEL = 1;
+/** 剛開始就按停止，還沒錄到內容 */
+const TOO_SHORT_MS = 500;
 
 function micError(e: unknown): Error {
   const code = (e as { code?: string }).code;
@@ -86,17 +88,21 @@ async function listenGemini(hooks: ListenHooks, mine: number, g: GeminiAccess): 
   }
   if (mine !== turn || !r.audio) return '';
   const loudest = r.loudest ?? 0;
+  if ((r.ms ?? TOO_SHORT_MS) < TOO_SHORT_MS) return '';
   diagnosis = `App 錄音，${r.spoke ? '有' : '沒'}偵測到說話，音量 ${loudest}`;
   if (loudest < DEAD_LEVEL) {
     throw new Error('麥克風沒有收到任何聲音。請確認快速設定裡的「麥克風存取」已開啟；有連接藍牙裝置時，請先中斷再試。');
   }
   if (!r.spoke) return '';
   hooks.onTranscribing?.();
+  let text: string;
   try {
-    return await transcribe(g.key, g.model, r.audio);
+    text = await transcribe(g.key, g.model, r.audio);
   } catch (e) {
     throw new Error(`${e instanceof GeminiError ? e.message : '連不上 Gemini'}，沒有轉成文字。請再試一次或直接打字。`);
   }
+  if (!text) throw new Error('有收到聲音，但聽不出內容。請靠近手機再說一次。');
+  return text;
 }
 
 async function listenNative(hooks: ListenHooks, mine: number): Promise<string> {
