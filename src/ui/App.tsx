@@ -1,8 +1,11 @@
 import { App as CapApp } from '@capacitor/app';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { buildReminders } from '../core/reminders';
+import { missedDays } from '../core/duty';
+import { buildDutyReminders, buildReminders, clearableDutyIds } from '../core/reminders';
+import { buildStudyAlarms } from '../core/study';
 import { Store } from '../core/store';
 import type { Item } from '../core/types';
+import { syncStudyAlarms, testStudyAlarm } from '../services/alarm';
 import { connectCloud, describeError, parseFirebaseConfig, type Cloud, type CloudStatus } from '../services/cloud';
 import { loadLocal, saveLocal, type LocalConfig } from '../services/local';
 import { isNative, notifyState, onReminderTap, requestNotify, syncReminders, type NotifyState } from '../services/notify';
@@ -32,6 +35,7 @@ export function App() {
   const state = useSyncExternalStore(store.subscribe, store.getState);
   const [today, setToday] = useState(store.today);
   const [date, setDate] = useState(store.today);
+  const [, setMinute] = useState(0);
   const [tab, setTab] = useState<Tab>('day');
   const [editing, setEditing] = useState<Editing | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
@@ -58,6 +62,7 @@ export function App() {
         return t;
       });
       store.replan();
+      setMinute(Math.floor(store.now().getTime() / 60000));
       void notifyState().then(setNotify);
     };
     tick();
@@ -71,7 +76,12 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    void syncReminders(buildReminders(state.items, state.settings, store.now(), today));
+    const now = store.now();
+    void syncReminders(
+      [...buildReminders(state.items, state.settings, now, today), ...buildDutyReminders(state.items, state.settings, now, today)],
+      clearableDutyIds(state.items, state.settings, today),
+    );
+    void syncStudyAlarms(buildStudyAlarms(state.items, state.settings, now, today));
   }, [state, today, notify]);
 
   useEffect(() => {
@@ -140,20 +150,26 @@ export function App() {
     }
   };
 
+  const missed = useMemo(() => missedDays(state.items, state.duty), [state.items, state.duty]);
+
   return (
     <div className="app">
       <main>
         {tab === 'day' && (
-          <DayView items={state.items} settings={state.settings} date={date} today={today} now={store.now()}
+          <DayView items={state.items} settings={state.settings} date={date} today={today} now={store.now()} missed={missed.includes(date)}
             notify={notify} onAskNotify={askNotify} onDate={setDate} onEdit={setEditing} onSave={save} />
         )}
-        {tab === 'stats' && <StatsView items={state.items} settings={state.settings} today={today} />}
+        {tab === 'stats' && (
+          <StatsView items={state.items} settings={state.settings} today={today} missed={missed}
+            onOpenDay={(d) => { setDate(d); setTab('day'); }} />
+        )}
         {tab === 'ai' && (
           <Assistant store={store} local={local} messages={messages} setMessages={setMessages}
             onSave={(c) => save(c)} onUndo={(u) => store.save(u)} onSettings={() => setTab('settings')} />
         )}
         {tab === 'settings' && (
           <SettingsView settings={state.settings} onSettings={(p) => store.saveSettings(p)} local={local} onLocal={setLocal}
+            onTestAlarm={() => testStudyAlarm(buildStudyAlarms(state.items, state.settings, store.now(), today))}
             notify={notify} onAskNotify={askNotify} cloud={cloud} cloudStatus={cloudStatus} toast={(text) => setToast({ text })} />
         )}
       </main>

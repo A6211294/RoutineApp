@@ -1,4 +1,5 @@
 import type { FirebaseOptions } from 'firebase/app';
+import { mergeDuty, type DutyLog } from '../core/duty';
 import type { Store } from '../core/store';
 import type { Item, Settings } from '../core/types';
 
@@ -76,10 +77,12 @@ export async function connectCloud(
   function startSync(uid: string, email: string) {
     const itemsRef = F.collection(db, 'users', uid, 'items');
     const settingsRef = F.doc(db, 'users', uid, 'meta', 'settings');
+    const dutyRef = F.doc(db, 'users', uid, 'meta', 'duty');
     let ready = false;
+    let dutyReady = false;
     let settingsReady = false;
     let pending = 0;
-    const report = () => onStatus({ kind: ready && settingsReady && !pending ? 'synced' : 'syncing', email });
+    const report = () => onStatus({ kind: ready && settingsReady && dutyReady && !pending ? 'synced' : 'syncing', email });
     const fail = (e: unknown) => onStatus({ kind: 'error', email, message: describeError(e) });
 
     const track = (p: Promise<void>) => {
@@ -96,6 +99,8 @@ export async function connectCloud(
       }
     };
     const pushSettings = (s: Settings) => track(F.setDoc(settingsRef, s));
+
+    const pushDuty = (d: DutyLog) => track(F.setDoc(dutyRef, d));
 
     report();
     stop.push(
@@ -122,11 +127,23 @@ export async function connectCloud(
           report();
         }
       }, fail),
+      F.onSnapshot(dutyRef, { includeMetadataChanges: true }, (snap) => {
+        if (!dutyReady && snap.metadata.fromCache) return;
+        const remote = snap.data() as DutyLog | undefined;
+        const merged = mergeDuty(store.state.duty, remote);
+        if (JSON.stringify(merged) !== JSON.stringify(store.state.duty)) store.applyRemoteDuty(remote!);
+        if (!dutyReady) {
+          dutyReady = true;
+          if (merged && JSON.stringify(merged) !== JSON.stringify(mergeDuty(remote, remote))) pushDuty(merged);
+          report();
+        }
+      }, fail),
     );
-    store.onLocalChange = ({ items, settings }) => {
+    store.onLocalChange = ({ items, settings, duty }) => {
       // 還沒對齊前先不寫，對齊時會由 localAhead 一次補上
       if (ready && items.length) pushItems(items);
       if (settingsReady && settings) pushSettings(settings);
+      if (dutyReady && duty) pushDuty(duty);
     };
   }
 

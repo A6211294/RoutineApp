@@ -6,10 +6,10 @@ import { item, S } from './helpers';
 const d = (p = {}) => ({ date: '2027-01-04', startMin: 1140, durationMin: 60, title: 'x', ...p });
 
 describe('新增行程的限制', () => {
-  it('長度只接受 1 到 2 小時', () => {
+  it('長度只接受 1 到 5 小時', () => {
     expect(validate([], d({ durationMin: 30 }), S)).toMatch('最少 1 小時');
-    expect(validate([], d({ durationMin: 150 }), S)).toMatch('最多 2 小時');
-    for (const durationMin of [60, 90, 120]) expect(validate([], d({ durationMin }), S)).toBeNull();
+    expect(validate([], d({ durationMin: 330 }), S)).toMatch('最多 5 小時');
+    for (const durationMin of [60, 90, 120, 150, 180, 240, 300]) expect(validate([], d({ durationMin }), S)).toBeNull();
   });
   it('要在下班後、就寢前', () => {
     expect(validate([], d({ startMin: 1050 }), S)).toMatch('18:00');
@@ -45,11 +45,11 @@ describe('空檔與拆分', () => {
     expect(findFreeSlot([], '2027-01-04', 60, S, { notBefore: 1145 })).toBe(1170);
     expect(findFreeSlot([], '2027-01-04', 120, S, { notBefore: 1350 })).toBeNull();
   });
-  it('拆出的每段都在 1 到 2 小時', () => {
-    expect(splitDuration(180)).toEqual([120, 60]);
-    expect(splitDuration(150)).toEqual([90, 60]);
+  it('拆出的每段都在 1 到 5 小時', () => {
+    expect(splitDuration(300)).toEqual([300]);
+    expect(splitDuration(330)).toEqual([270, 60]);
     expect(splitDuration(30)).toEqual([60]);
-    for (let m = 1; m < 700; m++) for (const p of splitDuration(m)) expect(p >= 60 && p <= 120 && p % 30 === 0).toBe(true);
+    for (let m = 1; m < 700; m++) for (const p of splitDuration(m)) expect(p >= 60 && p <= 300 && p % 30 === 0).toBe(true);
   });
   it('分類與時間工具', () => {
     expect(guessCategory('去健身房')).toBe('運動');

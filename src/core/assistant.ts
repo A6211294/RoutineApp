@@ -1,7 +1,7 @@
 import { learnHabits } from './planner';
 import { dayItems, findFreeSlot, guessCategory, splitDuration, validate } from './rules';
 import { fmtDate, fmtTime, isDateStr, parseTime } from './time';
-import { CATEGORIES, MIN_DURATION, type Category, type Item, type Settings } from './types';
+import { CATEGORIES, MAX_DURATION, MIN_DURATION, type Category, type Item, type Settings } from './types';
 
 /** 助理（Gemini 或內建規則）輸出的動作。時間一律是 HH:MM 字串 */
 export interface Action {
@@ -101,7 +101,7 @@ export function applyActions(
       const asked = Number.isFinite(a.durationMin) ? Number(a.durationMin) : undefined;
       const parts = splitDuration(asked ?? habit?.durationMin ?? MIN_DURATION);
       if (asked !== undefined && asked < MIN_DURATION) lines.push('每個項目最少 1 小時，已改成 1 小時。');
-      if (parts.length > 1) lines.push(`每個項目最多 2 小時，已把「${title}」拆成 ${parts.length} 段。`);
+      if (parts.length > 1) lines.push(`每個項目最多 ${MAX_DURATION / 60} 小時，已把「${title}」拆成 ${parts.length} 段。`);
 
       const notBefore = date === today ? nowMin : 0;
       let start = parseTime(a.start);
@@ -109,7 +109,8 @@ export function applyActions(
         fail(`「${title}」的時間我沒聽懂，請再說一次。`);
         continue;
       }
-      if (start !== null && start < notBefore) {
+      // 還在進行中的時段仍可補登，已經結束的不行
+      if (start !== null && date === today && start + parts[0] <= nowMin) {
         fail(`今天 ${fmtTime(start)} 已經過了，沒有新增「${title}」。`);
         continue;
       }
@@ -119,21 +120,21 @@ export function applyActions(
       for (const durationMin of parts) {
         const at =
           cursor ??
-          findFreeSlot([...work, ...batch], date, durationMin, settings, { notBefore, prefer: habit?.startMin });
+          findFreeSlot([...work, ...batch], date, durationMin, settings, { notBefore, prefer: habit?.startMin, category });
         if (at === null) {
           error = `${fmtDate(date, today)}下班後已經沒有足夠的空檔。`;
           break;
         }
-        const draft = { date, startMin: at, durationMin, title };
+        const draft = { date, startMin: at, durationMin, title, category };
         error = validate([...work, ...batch], draft, settings);
         if (error) break;
         batch.push({
-          ...draft, id: newId(), category, source: 'ai', status: 'planned', remind: true, updatedAt: now.getTime(),
+          ...draft, id: newId(), source: 'ai', status: 'planned', remind: true, updatedAt: now.getTime(),
         });
         if (start !== null) cursor = at + durationMin;
       }
       if (error) {
-        const free = start === null ? null : findFreeSlot(work, date, parts[0], settings, { notBefore });
+        const free = start === null ? null : findFreeSlot(work, date, parts[0], settings, { notBefore, category });
         fail(`沒有新增「${title}」：${error}${free !== null ? `${fmtTime(free)} 有空，要改排那時嗎?` : ''}`);
         continue;
       }
@@ -173,13 +174,13 @@ export function applyActions(
       fail('要改成的時間我沒聽懂，請再說一次。');
       continue;
     }
-    if (date < today || (date === today && startMin < nowMin)) {
+    if (date < today || (date === today && startMin + durationMin <= nowMin)) {
       fail(`${fmtDate(date, today)} ${fmtTime(startMin)} 已經過了，沒有更改「${target.title}」。`);
       continue;
     }
     // 換日期時連同取代原本的自動建議，避免原日期又被補上
     const title = a.id && a.title?.trim() ? a.title.trim().slice(0, 60) : target.title;
-    const draft = { id: target.id, date, startMin, durationMin, title };
+    const draft = { id: target.id, date, startMin, durationMin, title, category: target.category };
     const error = validate(work, draft, settings);
     if (error) {
       fail(`沒有更改「${target.title}」：${error}`);

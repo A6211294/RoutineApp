@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { byDate, byHour, getPhase, inRange, type DayFilter } from '../core/analysis';
-import { learnHabits } from '../core/planner';
+import { DUTY_LABEL } from '../core/duty';
+import { byWeek, learnHabits } from '../core/planner';
 import { addDays, fmtDate, fmtTime, WEEKDAYS } from '../core/time';
 import { LEARNING_DAYS, type Item, type Settings } from '../core/types';
 import { StackedBars } from './Chart';
@@ -12,7 +13,33 @@ const DAYS: { v: DayFilter; label: string }[] = [
   ...([1, 2, 3, 4, 5, 6, 0] as const).map((v) => ({ v, label: `週${WEEKDAYS[v]}` })),
 ];
 
-export function StatsView({ items, settings, today }: { items: Item[]; settings: Settings; today: string }) {
+interface Props {
+  items: Item[];
+  settings: Settings;
+  today: string;
+  missed: string[];
+  onOpenDay: (date: string) => void;
+}
+
+function MissedList({ missed, onOpenDay }: Pick<Props, 'missed' | 'onOpenDay'>) {
+  return (
+    <section className="habits" aria-label="異常清單">
+      <h2>異常清單{missed.length > 0 && `（${missed.length} 天）`}</h2>
+      <p className="sub">{DUTY_LABEL} 沒有在 20:00 前設定行程的日子。</p>
+      {missed.length === 0 ? <p className="hint">目前沒有異常。</p> : (
+        <ul>
+          {missed.map((d) => (
+            <li key={d}>
+              <button className="missday" onClick={() => onOpenDay(d)}><b>{d.slice(0, 4)}/{fmtDate(d)}</b><span>未設定行程</span></button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+export function StatsView({ items, settings, today, missed, onOpenDay }: Props) {
   const phase = getPhase(items, today);
   const [range, setRange] = useState<Range>(phase.learning ? 'first' : 'recent');
   const [day, setDay] = useState<DayFilter>('all');
@@ -22,6 +49,7 @@ export function StatsView({ items, settings, today }: { items: Item[]; settings:
       <div className="page">
         <header className="bar"><h1>分析</h1></header>
         <p className="hint">還沒有紀錄。先在「行程」加入今天下班後要做的事，這裡就會出現各時段的長條圖。</p>
+        <MissedList {...{ missed, onOpenDay }} />
       </div>
     );
   }
@@ -38,7 +66,7 @@ export function StatsView({ items, settings, today }: { items: Item[]; settings:
   const total = list.reduce((s, i) => s + i.durationMin / 60, 0);
   const peak = hours.reduce((a, b) => (b.total > a.total ? b : a));
   const top = peak.total ? Object.entries(peak.hours).sort((a, b) => b[1] - a[1])[0][0] : '';
-  const habits = learnHabits(items, today);
+  const habits = byWeek(learnHabits(items, today));
 
   return (
     <div className="page">
@@ -91,6 +119,7 @@ export function StatsView({ items, settings, today }: { items: Item[]; settings:
           </>
         )}
       </section>
+      <MissedList {...{ missed, onOpenDay }} />
     </div>
   );
 }

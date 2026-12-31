@@ -50,7 +50,7 @@ export function learnHabits(items: Item[], today: string): Habit[] {
 
   const groups = new Map<string, Item[]>();
   for (const i of items) {
-    if (i.deleted || i.status === 'skipped' || i.date < from || i.date >= today) continue;
+    if (i.deleted || i.needsTitle || i.status === 'skipped' || i.date < from || i.date >= today) continue;
     const key = `${weekdayOf(i.date)}|${norm(i.title)}`;
     groups.set(key, [...(groups.get(key) ?? []), i]);
   }
@@ -79,7 +79,12 @@ export function learnHabits(items: Item[], today: string): Habit[] {
   return habits.sort((a, b) => a.weekday - b.weekday || b.rate - a.rate || a.startMin - b.startMin);
 }
 
-const isUntouchedAuto = (i: Item) => i.source === 'auto' && i.status === 'planned' && !i.deleted;
+/** 顯示用：週一到週日，同一天依開始時間 */
+export function byWeek(habits: Habit[]): Habit[] {
+  return [...habits].sort((a, b) => ((a.weekday + 6) % 7) - ((b.weekday + 6) % 7) || a.startMin - b.startMin);
+}
+
+const isUntouchedAuto = (i: Item) => i.source === 'auto' && i.status === 'planned' && !i.deleted && !i.needsTitle;
 
 /**
  * 算出自動規劃需要的變更（新增、汰換）。結果是冪等的：套用後再跑一次不會有新變更。
@@ -136,11 +141,14 @@ export function planChanges(items: Item[], settings: Settings, now: Date, today:
     const same =
       old && !old.deleted && old.startMin === w.startMin && old.durationMin === w.durationMin &&
       old.title === w.title && old.category === w.category;
-    if (!same) changes.push({ ...w, remind: old?.remind ?? true });
+    if (!same) {
+      const moved = !old || old.deleted || old.startMin !== w.startMin || old.durationMin !== w.durationMin;
+      changes.push({ ...w, remind: old?.remind ?? true, placedAt: moved ? nowMs : old.placedAt });
+    };
   }
   return changes;
 }
 
-function retire(i: Item, now: number): Item {
+export function retire(i: Item, now: number): Item {
   return { ...i, deleted: true, systemDeleted: true, updatedAt: now };
 }

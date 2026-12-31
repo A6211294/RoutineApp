@@ -1,5 +1,7 @@
 import { getPhase } from '../core/analysis';
+import { DUTY_FROM, DUTY_LABEL, DUTY_TO, dutyApplies, dutyFilled } from '../core/duty';
 import { dayItems, findFreeSlot } from '../core/rules';
+import { isPlaceholder, studyFilled, studySlot } from '../core/study';
 import { addDays, diffDays, fmtTime, parseDate, startOfEvening, WEEKDAYS, weekdayOf } from '../core/time';
 import { LEARNING_DAYS, MIN_DURATION, STEP, type Item, type Settings } from '../core/types';
 import type { NotifyState } from '../services/notify';
@@ -15,6 +17,7 @@ interface Props {
   date: string;
   today: string;
   now: Date;
+  missed: boolean;
   notify: NotifyState;
   onAskNotify: () => void;
   onDate: (d: string) => void;
@@ -22,7 +25,7 @@ interface Props {
   onSave: (i: Item[], text?: string) => void;
 }
 
-export function DayView({ items, settings, date, today, now, notify, onAskNotify, onDate, onEdit, onSave }: Props) {
+export function DayView({ items, settings, date, today, now, missed, notify, onAskNotify, onDate, onEdit, onSave }: Props) {
   const list = dayItems(items, date);
   const d = parseDate(date);
   const evening = startOfEvening(date, settings);
@@ -34,6 +37,12 @@ export function DayView({ items, settings, date, today, now, notify, onAskNotify
   const phase = getPhase(items, today);
   const monday = addDays(date, -((weekdayOf(date) + 6) % 7));
   const past = date < today;
+
+  const dutyOpen = date === today && nowMin >= DUTY_FROM && nowMin < DUTY_TO && dutyApplies(date, settings) && !dutyFilled(items, date);
+
+  const slot = past ? null : studySlot(date, settings);
+  const unfilled = list.find((i) => isPlaceholder(i) && (date !== today || i.startMin + i.durationMin > nowMin));
+  const studyMissing = slot && !studyFilled(items, date, slot) && (date !== today || nowMin + MIN_DURATION <= slot.to) ? slot : null;
 
   const openNew = (at?: number) => {
     const notBefore = date === today ? nowMin : 0;
@@ -74,6 +83,25 @@ export function DayView({ items, settings, date, today, now, notify, onAskNotify
           <span>{notify === 'denied' ? '通知尚未開啟，行程開始前不會提醒。點這裡開啟。' : '系統不允許準時提醒，通知可能晚幾分鐘。'}</span>
         </button>
       )}
+      {dutyOpen && (
+        <button className="notice" onClick={() => openNew(Math.max(evening, DUTY_FROM))}>
+          <Icon name="bell" size={18} />
+          <span>{DUTY_LABEL} 還沒有行程，點這裡安排。20:00 前沒設定會列入異常清單。</span>
+        </button>
+      )}
+      {unfilled && (
+        <button className="notice" onClick={() => onEdit({ kind: 'edit', item: unfilled })}>
+          <Icon name="bell" size={18} />
+          <span>{fmtTime(unfilled.startMin)} 到 {fmtTime(unfilled.startMin + unfilled.durationMin)} 是學習時段，點這裡填寫要學什麼。</span>
+        </button>
+      )}
+      {studyMissing && (
+        <button className="notice" onClick={() => onEdit({ kind: 'new', date, startMin: Math.max(studyMissing.from, date === today ? Math.ceil(nowMin / STEP) * STEP : 0), category: '學習' })}>
+          <Icon name="bell" size={18} />
+          <span>{fmtTime(studyMissing.from)} 到 {fmtTime(studyMissing.to)} 還沒有學習項目，點這裡新增。</span>
+        </button>
+      )}
+      {missed && <p className="missed">這天 {DUTY_LABEL} 沒有在截止前設定行程，已列入異常清單。</p>}
       {phase.learning && phase.start && (
         <div className="learn">
           <span>記錄習慣中，第 {phase.day} 天。{phase.autoFrom && `還有 ${diffDays(today, phase.autoFrom)} 天開始自動規劃。`}</span>
@@ -86,7 +114,7 @@ export function DayView({ items, settings, date, today, now, notify, onAskNotify
 
       <div className="timeline" style={{ height: y(to) + 20 }}>
         {Array.from({ length: (to - from) / STEP }, (_, n) => from + n * STEP).map((m) => {
-          const usable = m >= evening && m + MIN_DURATION <= settings.bedMin && !past && !(date === today && m < nowMin);
+          const usable = m >= evening && m + MIN_DURATION <= settings.bedMin && !past && !(date === today && m + MIN_DURATION <= nowMin);
           return (
             <button key={m} className={`slot${m % 60 ? ' half' : ''}`} style={{ top: y(m), height: HOUR / 2 }} disabled={!usable}
               aria-label={`在 ${fmtTime(m)} 新增行程`} onClick={() => openNew(m)}>

@@ -12,6 +12,7 @@ interface Props {
   onLocal: (p: Partial<LocalConfig>) => void;
   notify: NotifyState;
   onAskNotify: () => void;
+  onTestAlarm: () => Promise<void>;
   cloud: RefObject<Cloud | null>;
   cloudStatus: CloudStatus;
   toast: (t: string) => void;
@@ -30,7 +31,7 @@ function TimeSelect({ label, value, options, onChange }: { label: string; value:
   );
 }
 
-export function SettingsView({ settings: s, onSettings, local, onLocal, notify, onAskNotify, cloud, cloudStatus, toast }: Props) {
+export function SettingsView({ settings: s, onSettings, local, onLocal, notify, onAskNotify, onTestAlarm, cloud, cloudStatus, toast }: Props) {
   // 至少留 2 小時給下班後
   const latestOff = s.bedMin - 120;
   return (
@@ -50,6 +51,24 @@ export function SettingsView({ settings: s, onSettings, local, onLocal, notify, 
           <span>第二個月起自動規劃</span>
           <input type="checkbox" checked={s.autoPlan} onChange={(e) => onSettings({ autoPlan: e.target.checked })} />
         </label>
+        <label className="switch line">
+          <span>每日檢查 19:00 到 20:00 有沒有行程</span>
+          <input type="checkbox" checked={s.dutyCheck} onChange={(e) => onSettings({ dutyCheck: e.target.checked })} />
+        </label>
+        <label className="switch line">
+          <span>平日晚上必須有一項學習（週三 21:00 起，其餘 22:00 起）</span>
+          <input type="checkbox" checked={s.studySlots} onChange={(e) => onSettings({ studySlots: e.target.checked })} />
+        </label>
+        <label className="switch line">
+          <span>學習時每 50 分鐘響鈴休息，10 分鐘後響鈴回到學習</span>
+          <input type="checkbox" checked={s.studyAlarm} onChange={(e) => onSettings({ studyAlarm: e.target.checked })} />
+        </label>
+        {s.studyAlarm && (notify === 'granted' || notify === 'inexact') && (
+          <div className="line">
+            <span>休息鬧鐘使用手機的鬧鐘音量</span>
+            <button className="ghost" onClick={() => void onTestAlarm().then(() => toast('5 秒後會響鈴，按「知道了」停止'))}>測試</button>
+          </div>
+        )}
         <label className="line">
           <span>提前多久提醒</span>
           <select value={s.reminderLead} onChange={(e) => onSettings({ reminderLead: Number(e.target.value) })}>
@@ -82,7 +101,14 @@ export function SettingsView({ settings: s, onSettings, local, onLocal, notify, 
           <span>模型</span>
           <input value={local.geminiModel} autoCapitalize="none" onChange={(e) => onLocal({ geminiModel: e.target.value.trim() })} />
         </label>
-        <p className="sub">金鑰只存在這支手機。使用 Gemini 時，指令、未來 14 天的行程和習慣摘要會傳給 Google。沒有金鑰時使用內建解析。</p>
+        <label className="field">
+          <span>語音轉文字</span>
+          <select value={local.voiceEngine} disabled={!local.geminiKey} onChange={(e) => onLocal({ voiceEngine: e.target.value as 'gemini' | 'phone' })}>
+            <option value="gemini">Gemini 聽寫（錄音會傳給 Google）</option>
+            <option value="phone">手機內建辨識</option>
+          </select>
+        </label>
+        <p className="sub">金鑰只存在這支手機。使用 Gemini 時，指令、未來 14 天的行程和習慣摘要會傳給 Google。沒有金鑰時使用內建解析和手機內建辨識。</p>
       </section>
     </div>
   );

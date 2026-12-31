@@ -47,7 +47,8 @@ export interface Bucket {
 }
 
 export function inRange(items: Item[], from: string, to: string, f: DayFilter = 'all'): Item[] {
-  return items.filter((i) => live(i) && i.date >= from && i.date <= to && matchDay(i.date, f));
+  // 還沒填內容也沒標記完成的學習時段，不算實際安排
+  return items.filter((i) => live(i) && !(i.needsTitle && i.status === 'planned') && i.date >= from && i.date <= to && matchDay(i.date, f));
 }
 
 /** 各鐘點累計時數;跨鐘點的行程按分鐘分攤 */

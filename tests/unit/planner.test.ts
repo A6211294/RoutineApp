@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { byDate, byHour, getPhase, inRange } from '../../src/core/analysis';
-import { learnHabits, planChanges } from '../../src/core/planner';
+import { byWeek, learnHabits, planChanges } from '../../src/core/planner';
 import { Store } from '../../src/core/store';
 import { addDays, weekdayOf } from '../../src/core/time';
 import type { Item } from '../../src/core/types';
@@ -42,6 +42,13 @@ describe('習慣歸納', () => {
     const h = learnHabits(month(), DAY31);
     expect(h.map((x) => [x.weekday, x.title, x.startMin, x.durationMin])).toEqual([
       [1, '跑步', 1140, 60], [2, '讀書', 1200, 120], [3, '跑步', 1140, 60], [5, '跑步', 1140, 60], [6, '看電影', 1110, 120],
+    ]);
+  });
+  it('顯示時從週一排到週日，同一天依時間', () => {
+    const extra = ['2027-01-10', '2027-01-17', '2027-01-24', '2027-01-31'].map((date) => item({ date, title: '洗衣' }));
+    const early = ['2027-01-11', '2027-01-18', '2027-01-25', '2027-02-01'].map((date) => item({ date, startMin: 1080, title: '煮飯' }));
+    expect(byWeek(learnHabits([...month(), ...extra, ...early], DAY31)).map((h) => [h.weekday, h.title])).toEqual([
+      [1, '煮飯'], [1, '跑步'], [2, '讀書'], [3, '跑步'], [5, '跑步'], [6, '看電影'], [0, '洗衣'],
     ]);
   });
   it('只出現一次或低於一半的不算習慣', () => {
@@ -109,7 +116,7 @@ describe('連續使用三個月', () => {
       now = at(addDays('2027-01-04', n), '08:00');
       store.replan();
     }
-    const live = store.state.items.filter((i) => !i.deleted).sort((a, b) => a.date.localeCompare(b.date) || a.startMin - b.startMin);
+    const live = store.state.items.filter((i) => !i.deleted && !i.needsTitle).sort((a, b) => a.date.localeCompare(b.date) || a.startMin - b.startMin);
     expect(live.filter((i) => i.date >= '2027-03-29' && i.date <= '2027-04-04').map((i) => i.title)).toEqual(['跑步', '讀書', '跑步', '跑步', '看電影']);
     for (let i = 1; i < live.length; i++) {
       if (live[i].date === live[i - 1].date) expect(live[i].startMin).toBeGreaterThanOrEqual(live[i - 1].startMin + live[i - 1].durationMin);

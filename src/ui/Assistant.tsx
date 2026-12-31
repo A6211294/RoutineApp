@@ -5,7 +5,7 @@ import type { Store } from '../core/store';
 import type { Item } from '../core/types';
 import { askGemini, buildPrompt, GeminiError } from '../services/gemini';
 import type { LocalConfig } from '../services/local';
-import { listen, speak, stopListening, stopSpeaking } from '../services/voice';
+import { canUseDialog, cancelListening, listen, listenDialog, speak, stopListening, stopSpeaking, voiceDiagnosis } from '../services/voice';
 import { Icon } from './icons';
 
 export interface Message {
@@ -13,6 +13,10 @@ export interface Message {
   text: string;
   note?: string;
   undo?: Item[];
+  /** 沒聽到聲音時，提供改用系統語音視窗的按鈕 */
+  offerDialog?: boolean;
+  /** 語音沒成功時的經過，讓使用者能截圖回報 */
+  diagnosis?: string;
 }
 
 interface Props {
@@ -30,15 +34,22 @@ const EXAMPLES = ['明天晚上七點跑步一小時', '週六看電影兩小時
 export function Assistant({ store, local, messages, setMessages, onSave, onUndo, onSettings }: Props) {
   const [text, setText] = useState('');
   const [state, setState] = useState<'idle' | 'listening' | 'thinking'>('idle');
+  const [ready, setReady] = useState(false);
+  const [heardSoFar, setHeardSoFar] = useState('');
+  const alive = useRef(true);
   const end = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     // 新版 WebView 的 scrollIntoView 會回傳 Promise，不能當成清除函式
     void end.current?.scrollIntoView({ block: 'end' });
-  }, [messages, state]);
-  useEffect(() => () => {
-    void stopSpeaking();
-    void stopListening();
+  }, [messages, state, heardSoFar]);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      void stopSpeaking();
+      void cancelListening();
+    };
   }, []);
 
   const add = (m: Message) => setMessages((prev) => [...prev, m]);
@@ -79,17 +90,26 @@ export function Assistant({ store, local, messages, setMessages, onSave, onUndo,
     if (settings.voiceReply) void speak(answer);
   };
 
-  const mic = async () => {
+  const gemini = local.geminiKey && local.voiceEngine === 'gemini' ? { key: local.geminiKey, model: local.geminiModel } : undefined;
+
+  const mic = async (useDialog = false) => {
     if (state === 'listening') return void stopListening();
     setState('listening');
+    setReady(false);
+    setHeardSoFar('');
     try {
-      const heard = await listen();
+      const heard = useDialog
+        ? await listenDialog()
+        : await listen({ onReady: () => setReady(true), onPartial: setHeardSoFar, onTranscribing: () => alive.current && setState('thinking') }, gemini);
+      // 聆聽途中已離開這一頁，就不要再執行
+      if (!alive.current) return;
       setState('idle');
       if (heard) await send(heard);
-      else add({ role: 'bot', text: '沒有聽到聲音，請再按一次麥克風。' });
+      else add({ role: 'bot', text: '沒有聽到聲音，請再按一次麥克風。', offerDialog: !useDialog && !gemini && canUseDialog(), diagnosis: useDialog ? undefined : voiceDiagnosis() });
     } catch (e) {
+      if (!alive.current) return;
       setState('idle');
-      add({ role: 'bot', text: (e as Error).message });
+      add({ role: 'bot', text: (e as Error).message, diagnosis: voiceDiagnosis() });
     }
   };
 
@@ -114,6 +134,8 @@ export function Assistant({ store, local, messages, setMessages, onSave, onUndo,
           <div key={n} className={`msg ${m.role}`}>
             {m.note && <small>{m.note}</small>}
             <p>{m.text}</p>
+            {m.diagnosis && <small className="diag">語音紀錄：{m.diagnosis}</small>}
+            {m.offerDialog && <button className="link" disabled={state !== 'idle'} onClick={() => void mic(true)}>改用系統語音視窗</button>}
             {m.undo && (
               <button className="link" onClick={() => {
                 onUndo(m.undo!);
@@ -122,6 +144,7 @@ export function Assistant({ store, local, messages, setMessages, onSave, onUndo,
             )}
           </div>
         ))}
+        {state === 'listening' && heardSoFar && <div className="msg user live"><p>{heardSoFar}</p></div>}
         {state === 'thinking' && <div className="msg bot"><p>處理中…</p></div>}
         <div ref={end} />
       </div>
@@ -131,7 +154,7 @@ export function Assistant({ store, local, messages, setMessages, onSave, onUndo,
           aria-label={state === 'listening' ? '停止聆聽' : '用語音說'}>
           <Icon name={state === 'listening' ? 'stop' : 'mic'} size={26} />
         </button>
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder={state === 'listening' ? '請說話…' : '或在這裡打字'}
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder={state !== 'listening' ? '或在這裡打字' : ready ? '請說話，說完會自動送出' : '準備中…'}
           aria-label="輸入指令" enterKeyHint="send" />
         <button className="icon" aria-label="送出" disabled={!text.trim() || state !== 'idle'}><Icon name="send" /></button>
       </form>

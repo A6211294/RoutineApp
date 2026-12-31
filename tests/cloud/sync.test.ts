@@ -31,7 +31,7 @@ describe('Firestore 同步', () => {
 
     const b = await phone();
     await b.cloud.signIn(email, 'secret1');
-    await until(() => b.store.state.items.length === 1);
+    await until(() => b.store.state.items.filter((i) => !i.needsTitle).length === 1);
     await until(() => b.status().kind === 'synced');
 
     b.store.save([item({ id: 'two', startMin: 1260, title: '讀書' })]);
@@ -56,6 +56,20 @@ describe('Firestore 同步', () => {
     expect(a.store.state.items[0].title).toBe('新版');
   });
 
+  it('異常清單會同步到第二支手機並合併', async () => {
+    const email = mail('duty');
+    const at = (d: number) => new Store(memKV(), () => new Date(2020, 0, d, 21));
+    const a = await phone(at(2));
+    a.store.applyRemoteDuty({ through: '2020-01-02', missed: ['2020-01-02'] });
+    await a.cloud.signUp(email, 'secret1');
+    await until(() => a.status().kind === 'synced');
+    const b = await phone(at(3));
+    b.store.applyRemoteDuty({ through: '2020-01-03', missed: ['2020-01-03'] });
+    await b.cloud.signIn(email, 'secret1');
+    await until(() => b.store.state.duty?.missed.length === 2);
+    await until(() => a.store.state.duty?.missed.length === 2 && a.store.state.duty.through === '2020-01-03');
+  });
+
   it('大量資料(900 筆)可以一次上傳', async () => {
     const a = await phone();
     a.store.applyRemote(Array.from({ length: 900 }, (_, n) => item({ id: `n${n}`, date: '2020-01-01' })));
@@ -64,7 +78,7 @@ describe('Firestore 同步', () => {
     await until(() => a.status().kind === 'synced');
     const b = await phone();
     await b.cloud.signIn(email, 'secret1');
-    await until(() => b.store.state.items.length === 900);
+    await until(() => b.store.state.items.filter((i) => !i.needsTitle).length === 900);
   });
 
   it('密碼錯誤有清楚訊息;別人讀寫不到我的資料', async () => {
