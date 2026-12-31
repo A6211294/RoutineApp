@@ -9,6 +9,7 @@
 3. **以 `develop` 的內容進行測試。** 需要測試用 APK 時，先問 Jerry 是否打包。
 4. **測試沒問題後，才合併到 `main`。**
 5. **每次測試完合併到 `main` 時，都要一併調整文件**，例如流程圖。
+6. **`main` 只保留各正式版本的歷程**（1.0.0、1.1.0…），一個版本一筆提交，主要功能調整寫在提交說明。版本在 `develop` 最終測試完、合併到 `main` 時才遞增。`develop` 的歷程保留不變。
 
 這一節只有 Jerry 能更改，Claude 不得自行改寫或刪除。
 
@@ -16,11 +17,17 @@
 
 以下是 Claude 對上述規則的做法，Jerry 可以隨時更改：
 
-- 開始前先更新 `develop`；如果 `main` 有 `develop` 沒有的提交，先把 `main` 合併進來。
+- 開始前先更新 `develop`。`main` 的歷程與 `develop` 分開，不要把 `main` 合併進 `develop`。
 - 修改後執行下方的自動測試，通過後推送到 `develop`，再回報改了什麼、測試結果，並詢問是否打包。
 - 每次打包都要重新詢問；上一次的同意不適用於下一次。
 - 合併前，逐項核對這次的修改與 `docs/flowchart.md`、`README.md`、`docs/claude-spec.md`、這份文件的規則表是否一致，在 `develop` 補齊後才合併；同時重新產生專案檔案區的流程圖圖片。
-- 合併時，開 `develop` 到 `main` 的 Pull Request，在說明中列出更新了哪些文件，等 Jerry 確認測試沒問題並同意後才合併。
+- 等 Jerry 確認測試沒問題並同意後才合併。合併時先在 `develop` 改成正式版本號，再把 `develop` 的完整內容做成 `main` 的一筆新提交，標題為「版本號 主要內容」，說明列出功能調整和更新的文件：
+
+  ```bash
+  git push origin $(git commit-tree develop^{tree} -p origin/main -F 說明檔):refs/heads/main
+  ```
+
+- `main` 只往前新增，不強制覆寫。2026-12-31 依 Jerry 要求整理過一次，之前的完整歷程都在 `develop`。
 - 只為測試而改的內容（例如暫時調整檢查時段）不能進入 `main`。
 
 ## 溝通
@@ -45,7 +52,8 @@ npm run test:cloud   # Firestore 同步與安全規則，需要 firebase-tools �
 
 ## 打包（取得 Jerry 同意後）
 
-- `android/app/build.gradle` 的 `versionCode` 每次都要加 1，否則無法蓋過安裝；`versionName` 與 `package.json` 的 `version` 一起更新。
+- `android/app/build.gradle` 的 `versionCode` 每次打包都要加 1，否則無法蓋過安裝。
+- `versionName` 與 `package.json` 的 `version` 一起更新：測試版用「下一個正式版本-test.次數」，例如 `1.1.0-test.1`；合併到 `main` 時才改成正式版本號。
 - 必須用同一把簽章金鑰，否則手機要先移除 App，未同步的資料會遺失。
 - 指令：`npm run android`，再到 `android/` 執行 `./gradlew assembleRelease`（JDK 21）。
 
